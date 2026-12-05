@@ -15,6 +15,7 @@ class MawkebMerchantController extends Controller
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         abort_unless($user->superuser || app('\\Aimeos\\Shop\\Base\\Support')->checkUserGroup($user, ['admin','editor']), 403);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         return $site;
     }
 
@@ -33,10 +34,90 @@ class MawkebMerchantController extends Controller
         $item->addListItem('text',$link,$text);
     }
 
+    private const DELIVERY_STATUS = [
+        -1 => 'غير مكتمل', 0 => 'محذوف', 1 => 'قيد الانتظار', 2 => 'قيد التجهيز',
+        3 => 'تم الإرسال', 4 => 'تم التسليم', 5 => 'مفقود', 6 => 'مرفوض', 7 => 'مرتجع',
+    ];
+
+    private const SERVICES = [
+        'mawkeb-cod' => ['payment', 'PostPay', 'الدفع عند الاستلام'],
+        'mawkeb-westbank' => ['delivery', 'Standard', 'الضفة الغربية'],
+        'mawkeb-jerusalem' => ['delivery', 'Standard', 'القدس'],
+        'mawkeb-interior' => ['delivery', 'Standard', 'الداخل'],
+    ];
+
+    private function services($manager, string $siteId)
+    {
+        $filter = $manager->filter()
+            ->add('service.siteid', '==', $siteId)
+            ->add('service.code', '==', array_keys(self::SERVICES));
+        $items = [];
+        foreach ($manager->search($filter, ['price']) as $item) {
+            $items[$item->getCode()] = $item;
+        }
+        return $items;
+    }
+
+    public function updateServices(Request $request)
+    {
+        $site = $this->site($request);
+        $rules = [];
+        foreach (self::SERVICES as $code => [$type]) {
+            $rules["enabled.$code"] = ['sometimes', 'in:1'];
+            if ($type === 'delivery') {
+                $rules["fee.$code"] = ["required_if:enabled.$code,1", 'nullable', 'numeric', 'decimal:0,2', 'between:0,999999'];
+            }
+        }
+        $data = $request->validate($rules);
+        $context = app('aimeos.context')->get(false);
+        $manager = \Aimeos\MShop::create($context, 'service');
+        $manager->begin();
+        try {
+            $existing = $this->services($manager, (string) $site->siteid);
+            foreach (self::SERVICES as $code => [$type, $provider, $label]) {
+                $active = isset($data['enabled'][$code]);
+                $item = $existing[$code] ?? null;
+                if (!$active && !$item) {
+                    continue;
+                }
+                $item ??= $manager->create()->setCode($code)->setType($type)->setProvider($provider)->setLabel($label);
+                $item->setStatus($active ? 1 : 0);
+                if ($active) {
+                    $prices = $item->getRefItems('price', 'default', 'default', false);
+                    $price = $prices->first();
+                    abort_if($prices->count() > 1 || ($price && ($price->getSiteId() !== (string) $site->siteid || $price->getCurrencyId() !== 'ILS')), 409);
+                    $link = $price ? $item->getListItem('price', 'default', $price->getId(), false)
+                        : \Aimeos\MShop::create($context, 'service/lists')->create()->setType('default');
+                    $price ??= \Aimeos\MShop::create($context, 'price')->create()->setType('default')->setDomain('service')->setCurrencyId('ILS')->setQuantity(1);
+                    $item->addListItem('price', $link, $price->setValue('0.00')->setCosts($data['fee'][$code] ?? '0.00'));
+                }
+                $manager->save($item);
+            }
+            if (!empty($data['enabled'])) {
+                // Keep the shopper's explicit choices when checkout replaces a service.
+                $plugins = \Aimeos\MShop::create($context, 'plugin');
+                $filter = $plugins->filter()->add('plugin.siteid', '==', $site->siteid)
+                    ->add('plugin.type', '==', 'order')->add('plugin.provider', '==', 'Autofill');
+                foreach ($plugins->search($filter) as $plugin) {
+                    $config = $plugin->getConfig();
+                    $config['delivery'] = $config['payment'] = $config['orderservice'] = 0;
+                    $plugins->save($plugin->setConfig($config));
+                }
+            }
+            $manager->commit();
+        } catch (\Throwable $error) {
+            $manager->rollback();
+            throw $error;
+        }
+        return redirect()->route('mawkeb.settings')->with('success', 'تم حفظ خيارات الدفع والتوصيل.');
+    }
+
     public function settings(Request $request)
     {
         $site = $this->site($request);
-        return view('mawkeb.settings', ['site'=>$site]);
+        $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'service');
+        $services = $this->services($manager, (string) $site->siteid);
+        return view('mawkeb.settings', ['site' => $site, 'services' => $services, 'options' => self::SERVICES]);
     }
 
     public function updateSettings(Request $request)
@@ -66,9 +147,45 @@ class MawkebMerchantController extends Controller
         return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'products','q'=>$q]);
     }
 
+    private function categories(object $site)
+    {
+        return DB::table('mshop_catalog')->where('siteid', $site->siteid)
+            ->where('status', 1)->orderBy('nleft')->get(['id', 'label']);
+    }
+
+    private function saveProduct(Request $request, $manager, $item, object $site)
+    {
+        $context = app('aimeos.context')->get(false);
+        $manager->begin();
+        try {
+            if ($file = $request->file('image')) {
+                $mediaManager = \Aimeos\MShop::create($context, 'media');
+                $upload = new \GuzzleHttp\Psr7\UploadedFile($file->getRealPath(), $file->getSize(), UPLOAD_ERR_OK, $file->hashName(), $file->getMimeType());
+                $media = $mediaManager->upload($mediaManager->create()->setType('default')->setDomain('product'), $upload);
+                $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
+                $item->addListItem('media', $link, $media);
+            }
+            if ($categoryId = $request->input('category')) {
+                $catalog = \Aimeos\MShop::create($context, 'catalog');
+                $category = $catalog->get((string) $categoryId);
+                abort_unless($category->getSiteId() === (string) $site->siteid, 403);
+                if (!$item->getListItem('catalog', 'default', (string) $categoryId, false)) {
+                    $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
+                    $item->addListItem('catalog', $link, $category);
+                }
+            }
+            $manager->save($item);
+            $manager->commit();
+        } catch (\Throwable $error) {
+            $manager->rollback();
+            throw $error;
+        }
+    }
+
     public function createProduct(Request $request)
     {
-        return view('mawkeb.product-create', ['site'=>$this->site($request)]);
+        $site = $this->site($request);
+        return view('mawkeb.product-create', ['site' => $site, 'categories' => $this->categories($site)]);
     }
 
     public function storeProduct(Request $request)
@@ -80,18 +197,22 @@ class MawkebMerchantController extends Controller
             'price'=>['required','numeric','min:0','max:999999','decimal:0,2'],
             'stock'=>['required','integer','min:0','max:1000000'],
             'description'=>['nullable','string','max:10000'],
+            'image' => ['nullable','image','mimes:jpeg,png','max:2048','dimensions:max_width=4000,max_height=4000'],
+            'category' => ['nullable','integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)->where('status',1)],
+            'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
-        $manager = \Aimeos\MShop::create($context,'product');
+        $manager = \Aimeos\MShop::create($context,'index');
         $item = $manager->create()->setType('default')->setCode($data['code'])->setLabel($data['label'])->setStatus(0);
         $price = \Aimeos\MShop::create($context,'price')->create()->setType('default')->setDomain('product')->setCurrencyId('ILS')->setValue($data['price'])->setQuantity(1)->setStatus(1);
+        $price->setRebate(number_format(($data['original_price'] ?? $data['price']) - $data['price'], 2, '.', ''));
         $list = \Aimeos\MShop::create($context,'product/lists')->create()->setType('default')->setStatus(1);
         $item->addListItem('price',$list,$price);
         $stock = \Aimeos\MShop::create($context,'stock')->create()->setType('default')->setStockLevel((int)$data['stock']);
         $item->addStockItem($stock);
         $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
-        $manager->save($item);
+        $this->saveProduct($request, $manager, $item, $site);
         return redirect()->route('mawkeb.products')->with('success','تم إنشاء المنتج كمسودة. راجع التصنيف والصور قبل نشره.');
     }
 
@@ -110,7 +231,10 @@ class MawkebMerchantController extends Controller
         $texts = $item->getRefItems('text','long','default',false)->filter(fn($t) => $t->getSiteId() === (string)$site->siteid && $t->getLanguageId() === 'ar');
         $description = $texts->count() === 1 ? html_entity_decode(strip_tags($texts->first()->getContent()),ENT_QUOTES | ENT_HTML5,'UTF-8') : '';
         $descriptionEditable = $texts->count() <= 1;
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable'));
+        $categories = $this->categories($site);
+        $originalPrice = $price !== null && (float) $prices->first()->getRebate() > 0
+            ? number_format((float) $price + (float) $prices->first()->getRebate(), 2, '.', '') : null;
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -121,13 +245,16 @@ class MawkebMerchantController extends Controller
             'status' => ['required','in:0,1'],
             'price' => ['nullable','numeric','min:0','max:999999','decimal:0,2'],
             'stock' => ['nullable','integer','min:0','max:1000000'],
-            'description' => ['nullable','string','max:10000'],
+            'description'=>['nullable','string','max:10000'],
+            'image' => ['nullable','image','mimes:jpeg,png','max:2048','dimensions:max_width=4000,max_height=4000'],
+            'category' => ['nullable','integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)->where('status',1)],
+            'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
-        $manager = \Aimeos\MShop::create($context, 'product');
-        $item = $manager->get($id, ['price','stock','text']);
+        $manager = \Aimeos\MShop::create($context, 'index');
+        $item = $manager->get($id, ['price','stock','text','catalog','media']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
@@ -138,6 +265,9 @@ class MawkebMerchantController extends Controller
             $price = $prices->first();
             $link = $item->getListItem('price','default',$price->getId(),false);
             abort_unless($link && $link->getSiteId() === (string)$site->siteid,403);
+            if (array_key_exists('original_price', $data)) {
+                $price->setRebate(number_format(($data['original_price'] ?? $data['price']) - $data['price'], 2, '.', ''));
+            }
             $item->addListItem('price',$link,$price->setValue($data['price']));
         }
         if (isset($data['stock'])) {
@@ -150,7 +280,7 @@ class MawkebMerchantController extends Controller
         if (array_key_exists('description',$data)) {
             $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
         }
-        $manager->save($item);
+        $this->saveProduct($request, $manager, $item, $site);
         return redirect()->route('mawkeb.products')->with('success', 'تم حفظ بيانات المنتج.');
     }
 
@@ -161,7 +291,22 @@ class MawkebMerchantController extends Controller
         abort_unless($order, 404);
         $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get(['name','prodcode','quantity','price','currencyid']);
         $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','firstname','lastname','mobile','telephone','city','state','address1','address2','address3']);
-        return response()->view('mawkeb.order-details', compact('site','order','products','addresses'))->header('Cache-Control','private, no-store');
+        return response()->view('mawkeb.order-details', compact('site','order','products','addresses') + ['states' => self::DELIVERY_STATUS])->header('Cache-Control','private, no-store');
+    }
+
+    public function updateDelivery(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['delivery' => ['required', 'integer', 'between:1,7'], 'previous' => ['required', 'integer']]);
+        abort_unless(DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
+        $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'order');
+        $order = $manager->get($id);
+        abort_unless($order->getSiteId() === (string) $site->siteid, 403);
+        if ($order->getStatusDelivery() !== (int) $data['previous'] || $order->getStatusDelivery() < 1) {
+            return back()->withErrors(['delivery' => 'تغيرت حالة الطلب أو لم يكتمل. راجع الحالة الحالية.']);
+        }
+        $manager->save($order->setStatusDelivery((int) $data['delivery']));
+        return back()->with('success', 'تم تحديث حالة التوصيل.');
     }
 
     public function orders(Request $request)
@@ -175,7 +320,31 @@ class MawkebMerchantController extends Controller
                 if (ctype_digit($q) && strlen($q) < 18) { $query->orWhere('id', (int) $q); }
             });
         }
-        $rows = $query->orderByDesc('id')->paginate(25, ['id','invoiceno','ctime','price','costs','currencyid','statuspayment','statusdelivery'])->withQueryString();
-        return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q]);
+        $status = $request->validate(['delivery' => ['nullable', 'integer', 'between:-1,7']])['delivery'] ?? null;
+        if ($status !== null) {
+            $query->where('statusdelivery', $status);
+        }
+        $columns = ['id', 'invoiceno', 'ctime', 'price', 'costs', 'currencyid', 'statuspayment', 'statusdelivery'];
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($query, $columns) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, chr(239).chr(187).chr(191));
+                fputcsv($out, ['رقم الطلب', 'رقم الفاتورة', 'التاريخ', 'السعر', 'التكاليف', 'العملة', 'حالة الدفع', 'حالة التوصيل'], ',', '"', '');
+                foreach ($query->select($columns)->lazyByIdDesc(500) as $order) {
+                    $values = [];
+                    foreach ($columns as $column) {
+                        $value = (string) $order->$column;
+                        if ($column === 'invoiceno' && preg_match('/^([[:space:]]*[=+@-]|[[:cntrl:]])/', $value)) {
+                            $value = "'".$value;
+                        }
+                        $values[] = $value;
+                    }
+                    fputcsv($out, $values, ',', '"', '');
+                }
+                fclose($out);
+            }, 'mawkeb-orders.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+        }
+        $rows = $query->orderByDesc('id')->paginate(25, $columns)->withQueryString();
+        return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q,'states'=>self::DELIVERY_STATUS]);
     }
 }

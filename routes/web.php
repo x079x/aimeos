@@ -63,6 +63,7 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     }
     return view('mawkeb.dashboard', [
         'user' => $user, 'verified' => $verified, 'hasSite' => $hasSite,
+        'storeCode' => $code,
         'siteLabel' => $site->label ?? 'متاجر موكب',
         'counts' => $counts,
         'storeUrl' => route('aimeos_home', $params),
@@ -72,7 +73,19 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     ]);
 })->middleware('auth')->name('mawkeb.dashboard');
 
+Route::get('/merchant/platform', function (\Illuminate\Http\Request $request) {
+    abort_unless($request->user()->superuser && $request->user()->hasVerifiedEmail(), 403);
+    $stores = \Illuminate\Support\Facades\DB::table('mshop_locale_site as site')
+        ->select('site.label', 'site.code', 'site.status')
+        ->selectSub(\Illuminate\Support\Facades\DB::table('mshop_product')->selectRaw('count(*)')->whereColumn('siteid', 'site.siteid'), 'products')
+        ->selectSub(\Illuminate\Support\Facades\DB::table('mshop_order')->selectRaw('count(*)')->whereColumn('siteid', 'site.siteid'), 'orders')
+        ->orderBy('site.id')->paginate(25);
+    return view('mawkeb.platform', compact('stores'));
+})->middleware('auth')->name('mawkeb.platform');
+
 Route::middleware('auth')->prefix('merchant')->group(function () {
+    Route::patch('settings/services', [\App\Http\Controllers\MawkebMerchantController::class, 'updateServices'])->name('mawkeb.services.update');
+    Route::patch('orders/{id}/delivery', [\App\Http\Controllers\MawkebMerchantController::class, 'updateDelivery'])->whereNumber('id')->name('mawkeb.orders.delivery');
     Route::get('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'settings'])->name('mawkeb.settings');
     Route::patch('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'updateSettings'])->name('mawkeb.settings.update');
     Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
