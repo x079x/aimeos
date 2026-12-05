@@ -18,6 +18,21 @@ class MawkebMerchantController extends Controller
         return $site;
     }
 
+    private function description($context, $item, string $siteId, string $value): void
+    {
+        $texts = $item->getRefItems('text','long','default',false)->filter(fn($t) => $t->getSiteId() === $siteId && $t->getLanguageId() === 'ar');
+        if ($texts->count() > 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['description'=>'يوجد أكثر من وصف عربي. استخدم لوحة الإدارة لتعديلها.']);
+        }
+        $text = $texts->first();
+        if (!$text && $value === '') { return; }
+        $link = $text ? $item->getListItem('text','default',$text->getId(),false) : \Aimeos\MShop::create($context,'product/lists')->create()->setType('default')->setStatus(1);
+        abort_unless($link && (!$text || $link->getSiteId() === $siteId),403);
+        $text = $text ?: \Aimeos\MShop::create($context,'text')->create()->setType('long')->setDomain('product')->setLanguageId('ar')->setStatus(1);
+        $text->setLabel($item->getLabel())->setContent(htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        $item->addListItem('text',$link,$text);
+    }
+
     public function products(Request $request)
     {
         $site = $this->site($request);
@@ -45,6 +60,7 @@ class MawkebMerchantController extends Controller
             'code'=>['required','string','max:64','regex:/^[A-Za-z0-9_-]+$/', \Illuminate\Validation\Rule::unique('mshop_product','code')->where('siteid',$site->siteid)],
             'price'=>['required','numeric','min:0','max:999999','decimal:0,2'],
             'stock'=>['required','integer','min:0','max:1000000'],
+            'description'=>['nullable','string','max:10000'],
         ]);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
@@ -55,6 +71,7 @@ class MawkebMerchantController extends Controller
         $item->addListItem('price',$list,$price);
         $stock = \Aimeos\MShop::create($context,'stock')->create()->setType('default')->setStockLevel((int)$data['stock']);
         $item->addStockItem($stock);
+        $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
         $manager->save($item);
         return redirect()->route('mawkeb.products')->with('success','تم إنشاء المنتج كمسودة. راجع التصنيف والصور قبل نشره.');
     }
@@ -66,12 +83,15 @@ class MawkebMerchantController extends Controller
         abort_unless($product, 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
-        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock']);
+        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock','text']);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
         $price = $prices->count() === 1 ? $prices->first()->getValue() : null;
         $stock = $stocks->count() === 1 ? $stocks->first()->getStockLevel() : null;
-        return view('mawkeb.product-edit', compact('site','product','price','stock'));
+        $texts = $item->getRefItems('text','long','default',false)->filter(fn($t) => $t->getSiteId() === (string)$site->siteid && $t->getLanguageId() === 'ar');
+        $description = $texts->count() === 1 ? html_entity_decode(strip_tags($texts->first()->getContent()),ENT_QUOTES | ENT_HTML5,'UTF-8') : '';
+        $descriptionEditable = $texts->count() <= 1;
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -82,12 +102,13 @@ class MawkebMerchantController extends Controller
             'status' => ['required','in:0,1'],
             'price' => ['nullable','numeric','min:0','max:999999','decimal:0,2'],
             'stock' => ['nullable','integer','min:0','max:1000000'],
+            'description' => ['nullable','string','max:10000'],
         ]);
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'product');
-        $item = $manager->get($id, ['price','stock']);
+        $item = $manager->get($id, ['price','stock','text']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
@@ -106,7 +127,11 @@ class MawkebMerchantController extends Controller
             }
             $item->addStockItem($stocks->first()->setStockLevel((int)$data['stock']));
         }
-        $manager->save($item->setLabel($data['label'])->setStatus((int) $data['status']));
+        $item->setLabel($data['label'])->setStatus((int)$data['status']);
+        if (array_key_exists('description',$data)) {
+            $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
+        }
+        $manager->save($item);
         return redirect()->route('mawkeb.products')->with('success', 'تم حفظ بيانات المنتج.');
     }
 
