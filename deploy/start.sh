@@ -26,6 +26,9 @@ until php artisan migrate --force; do
 done
 php artisan aimeos:setup
 php artisan mawkeb:locale
+if [ "${RAILWAY_ENVIRONMENT_NAME:-}" = staging ]; then
+  php artisan mawkeb:demo-catalog
+fi
 if [ -n "${AIMEOS_ADMIN_EMAIL:-}" ] && [ -n "${AIMEOS_ADMIN_PASSWORD:-}" ]; then
   php artisan aimeos:account "$AIMEOS_ADMIN_EMAIL" --password="$AIMEOS_ADMIN_PASSWORD" --super --admin
 fi
