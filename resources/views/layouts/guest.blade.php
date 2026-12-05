@@ -1,30 +1,4 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="csrf-token" content="{{ csrf_token() }}">
-
-        <title>{{ config('app.name', 'Laravel') }}</title>
-
-        <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
-
-        <!-- Scripts -->
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
-    </head>
-    <body class="font-sans text-gray-900 antialiased">
-        <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-gray-100 dark:bg-gray-900">
-            <div>
-                <a href="/">
-                    <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
-                </a>
-            </div>
-
-            <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white dark:bg-gray-800 shadow-md overflow-hidden sm:rounded-lg">
-                {{ $slot }}
-            </div>
-        </div>
-    </body>
-</html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="{{ csrf_token() }}"><title>متاجر موكب</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">@vite(['resources/css/app.css','resources/js/app.js'])
+<style>body{margin:0;font-family:Tajawal,Arial,sans-serif!important;background:#f8f7f5;color:#252525}.mw-shell{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}.mw-side{background:#252525;color:white;display:flex;flex-direction:column;justify-content:center;padding:clamp(30px,7vw,100px)}.mw-side h1{font-size:clamp(32px,4vw,56px);line-height:1.25;font-weight:800}.mw-side p{color:#ddd;line-height:1.9}.mw-main{display:flex;flex-direction:column;justify-content:center;padding:32px;align-items:center}.mw-card{width:100%;max-width:450px;background:white;border:1px solid #eee;border-radius:18px;padding:32px;box-shadow:0 12px 40px #00000008}.mw-card label{color:#333!important}.mw-card input:not([type=checkbox]){background:white!important;color:#222!important;border:1px solid #ddd!important;border-radius:9px!important;min-height:44px}.mw-card button{background:#ed7626!important;color:white!important;border-radius:9px!important;padding:12px 20px!important}.mw-brand{font-weight:800;color:#ed7626;font-size:24px;text-decoration:none;margin-bottom:24px}.mw-card a{color:#b95316!important}.mw-back{margin-top:24px;color:#666}@media(max-width:760px){.mw-shell{grid-template-columns:1fr}.mw-side{display:none}.mw-main{min-height:100vh;padding:20px}.mw-card{padding:24px}}</style></head>
+<body><div class="mw-shell"><aside class="mw-side"><span style="font-weight:800;color:#ff914d;font-size:24px">MAWKEB STORES</span><h1>تجارتك تبدأ من هنا.</h1><p>متجرك الإلكتروني، منتجاتك وطلباتك في مكان واحد.</p><p>العربية · الشيكل ₪ · متاجر مستقلة</p></aside><main class="mw-main"><a href="/" class="mw-brand">متاجر موكب</a><div class="mw-card">{{ $slot }}</div><a class="mw-back" href="/">العودة للصفحة الرئيسية</a></main></div></body></html>
