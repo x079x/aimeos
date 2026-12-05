@@ -46,9 +46,7 @@ if( config( 'app.shop_multishop' ) )
 
 if( $conf['prefix'] )
 {
-    Route::get('/', function() use ($params) {
-        return redirect(airoute('aimeos_home', $params));
-    });
+    Route::view('/', 'mawkeb.home')->name('mawkeb.home');
 }
 
 Route::group($conf ?? [], function() {
