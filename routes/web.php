@@ -72,6 +72,11 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     ]);
 })->middleware('auth')->name('mawkeb.dashboard');
 
+Route::middleware('auth')->prefix('merchant')->group(function () {
+    Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
+    Route::get('orders', [\App\Http\Controllers\MawkebMerchantController::class, 'orders'])->name('mawkeb.orders');
+});
+
 Route::group($conf ?? [], function() {
     require __DIR__.'/auth.php';
 });
