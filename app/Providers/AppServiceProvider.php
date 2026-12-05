@@ -33,6 +33,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        // Railway terminates TLS at its reverse proxy.
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
+
         Password::defaults(function () {
             $rule = Password::min( 8 );
             return $this->app->isProduction() ? $rule->mixedCase()->uncompromised() : $rule;
