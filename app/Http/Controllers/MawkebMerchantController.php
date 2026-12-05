@@ -32,6 +32,31 @@ class MawkebMerchantController extends Controller
         return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'products','q'=>$q]);
     }
 
+    public function editProduct(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $product = DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->first();
+        abort_unless($product, 404);
+        return view('mawkeb.product-edit', ['site' => $site, 'product' => $product]);
+    }
+
+    public function updateProduct(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'label' => ['required','string','max:255'],
+            'status' => ['required','in:0,1'],
+        ]);
+        abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'product');
+        $item = $manager->get($id);
+        abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+        $manager->save($item->setLabel($data['label'])->setStatus((int) $data['status']));
+        return redirect()->route('mawkeb.products')->with('success', 'تم حفظ بيانات المنتج.');
+    }
+
     public function orders(Request $request)
     {
         $site = $this->site($request);
