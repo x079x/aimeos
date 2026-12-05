@@ -2,7 +2,13 @@
 set -eu
 cd /var/www/html
 export APP_ENV=production APP_DEBUG=false
-: "${APP_KEY:?Set a persistent Laravel APP_KEY in Railway variables}"
+if [ -z "${APP_KEY:-}" ]; then
+  [ -d /data ] || { echo "Persistent volume required"; exit 1; }
+  if [ ! -s /data/.app-key ]; then
+    (umask 077; php -r 'echo "base64:".base64_encode(random_bytes(32));' > /data/.app-key)
+  fi
+  export APP_KEY="$(cat /data/.app-key)"
+fi
 : "${DB_HOST:?Database configuration required}"
 if [ -d /data ]; then
   mkdir -p /data/media
