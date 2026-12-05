@@ -64,7 +64,14 @@ class MawkebMerchantController extends Controller
         $site = $this->site($request);
         $product = DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->first();
         abort_unless($product, 404);
-        return view('mawkeb.product-edit', ['site' => $site, 'product' => $product]);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
+        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock']);
+        $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
+        $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
+        $price = $prices->count() === 1 ? $prices->first()->getValue() : null;
+        $stock = $stocks->count() === 1 ? $stocks->first()->getStockLevel() : null;
+        return view('mawkeb.product-edit', compact('site','product','price','stock'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -73,13 +80,32 @@ class MawkebMerchantController extends Controller
         $data = $request->validate([
             'label' => ['required','string','max:255'],
             'status' => ['required','in:0,1'],
+            'price' => ['nullable','numeric','min:0','max:999999','decimal:0,2'],
+            'stock' => ['nullable','integer','min:0','max:1000000'],
         ]);
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'product');
-        $item = $manager->get($id);
+        $item = $manager->get($id, ['price','stock']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+        $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
+        $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
+        if (isset($data['price'])) {
+            if ($prices->count() !== 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['price'=>'لا يوجد سعر أساسي واحد قابل للتعديل. استخدم لوحة الإدارة للأسعار المركبة.']);
+            }
+            $price = $prices->first();
+            $link = $item->getListItem('price','default',$price->getId(),false);
+            abort_unless($link && $link->getSiteId() === (string)$site->siteid,403);
+            $item->addListItem('price',$link,$price->setValue($data['price']));
+        }
+        if (isset($data['stock'])) {
+            if ($stocks->count() !== 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['stock'=>'لا يوجد مخزون أساسي واحد قابل للتعديل. استخدم لوحة الإدارة للمخزون المركب.']);
+            }
+            $item->addStockItem($stocks->first()->setStockLevel((int)$data['stock']));
+        }
         $manager->save($item->setLabel($data['label'])->setStatus((int) $data['status']));
         return redirect()->route('mawkeb.products')->with('success', 'تم حفظ بيانات المنتج.');
     }
