@@ -73,6 +73,8 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
 })->middleware('auth')->name('mawkeb.dashboard');
 
 Route::middleware('auth')->prefix('merchant')->group(function () {
+    Route::get('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'settings'])->name('mawkeb.settings');
+    Route::patch('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'updateSettings'])->name('mawkeb.settings.update');
     Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
     Route::get('products/create', [\App\Http\Controllers\MawkebMerchantController::class, 'createProduct'])->name('mawkeb.products.create');
     Route::post('products', [\App\Http\Controllers\MawkebMerchantController::class, 'storeProduct'])->name('mawkeb.products.store');
