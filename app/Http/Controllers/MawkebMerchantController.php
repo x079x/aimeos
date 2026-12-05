@@ -32,6 +32,33 @@ class MawkebMerchantController extends Controller
         return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'products','q'=>$q]);
     }
 
+    public function createProduct(Request $request)
+    {
+        return view('mawkeb.product-create', ['site'=>$this->site($request)]);
+    }
+
+    public function storeProduct(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'label'=>['required','string','max:255'],
+            'code'=>['required','string','max:64','regex:/^[A-Za-z0-9_-]+$/', \Illuminate\Validation\Rule::unique('mshop_product','code')->where('siteid',$site->siteid)],
+            'price'=>['required','numeric','min:0','max:999999','decimal:0,2'],
+            'stock'=>['required','integer','min:0','max:1000000'],
+        ]);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
+        $manager = \Aimeos\MShop::create($context,'product');
+        $item = $manager->create()->setType('default')->setCode($data['code'])->setLabel($data['label'])->setStatus(0);
+        $price = \Aimeos\MShop::create($context,'price')->create()->setType('default')->setDomain('product')->setCurrencyId('ILS')->setValue($data['price'])->setQuantity(1)->setStatus(1);
+        $list = \Aimeos\MShop::create($context,'product/lists')->create()->setType('default')->setStatus(1);
+        $item->addListItem('price',$list,$price);
+        $stock = \Aimeos\MShop::create($context,'stock')->create()->setType('default')->setStockLevel((int)$data['stock']);
+        $item->addStockItem($stock);
+        $manager->save($item);
+        return redirect()->route('mawkeb.products')->with('success','تم إنشاء المنتج كمسودة. راجع التصنيف والصور قبل نشره.');
+    }
+
     public function editProduct(Request $request, string $id)
     {
         $site = $this->site($request);
