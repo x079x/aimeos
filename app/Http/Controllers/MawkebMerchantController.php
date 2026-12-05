@@ -33,6 +33,28 @@ class MawkebMerchantController extends Controller
         $item->addListItem('text',$link,$text);
     }
 
+    public function categoryIndex(Request $request)
+    {
+        $site = $this->site($request);
+        $categories = $this->categories($site);
+        return view('mawkeb.categories',compact('site','categories'));
+    }
+
+    public function categoryStore(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['label'=>['required','string','max:100'],'parent'=>['required','integer']]);
+        abort_unless(DB::table('mshop_catalog')->where('siteid',$site->siteid)->where('id',$data['parent'])->exists(),403);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
+        $manager = \Aimeos\MShop::create($context,'catalog');
+        $parent = $manager->get((string)$data['parent']);
+        abort_unless($parent->getSiteId() === (string)$site->siteid,403);
+        $item = $manager->create()->setCode('cat-'.bin2hex(random_bytes(8)))->setLabel($data['label'])->setStatus(1);
+        $manager->insert($item,$parent->getId());
+        return redirect()->route('mawkeb.categories')->with('success','تم إنشاء التصنيف.');
+    }
+
     public function settings(Request $request)
     {
         $site = $this->site($request);
