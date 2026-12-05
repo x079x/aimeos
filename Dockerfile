@@ -4,7 +4,7 @@ COPY . .
 RUN npm install --no-audit --no-fund && npm run build
 
 FROM php:8.5-apache
-RUN apt-get update && apt-get install -y --no-install-recommends git unzip libicu-dev libzip-dev libpq-dev libpng-dev libjpeg-dev libfreetype6-dev libonig-dev libxml2-dev && docker-php-ext-configure gd --with-freetype --with-jpeg && docker-php-ext-install -j2 gd intl zip pdo_pgsql pdo_mysql mbstring bcmath opcache && a2enmod rewrite headers && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git unzip libicu-dev libzip-dev libpq-dev libpng-dev libjpeg-dev libfreetype6-dev libonig-dev libxml2-dev && docker-php-ext-configure gd --with-freetype --with-jpeg && docker-php-ext-install -j2 gd intl zip pdo_pgsql pdo_mysql mbstring bcmath && a2enmod rewrite headers && rm -rf /var/lib/apt/lists/*
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /var/www/html
 COPY . .
