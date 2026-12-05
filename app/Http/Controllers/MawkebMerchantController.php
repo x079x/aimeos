@@ -15,6 +15,7 @@ class MawkebMerchantController extends Controller
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         abort_unless($user->superuser || app('\\Aimeos\\Shop\\Base\\Support')->checkUserGroup($user, ['admin','editor']), 403);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         return $site;
     }
 
@@ -153,20 +154,16 @@ class MawkebMerchantController extends Controller
                 $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
                 $item->addListItem('media', $link, $media);
             }
-            $item = $manager->save($item);
             if ($categoryId = $request->input('category')) {
                 $catalog = \Aimeos\MShop::create($context, 'catalog');
                 $category = $catalog->get((string) $categoryId);
                 abort_unless($category->getSiteId() === (string) $site->siteid, 403);
-                $lists = \Aimeos\MShop::create($context, 'catalog/lists');
-                $filter = $lists->filter()->add('catalog.lists.parentid', '==', $categoryId)
-                    ->add('catalog.lists.siteid', '==', $site->siteid)->add('catalog.lists.domain', '==', 'product')
-                    ->add('catalog.lists.type', '==', 'default')->add('catalog.lists.refid', '==', $item->getId());
-                if ($lists->search($filter)->isEmpty()) {
-                    $lists->save($lists->create()->setParentId($categoryId)->setDomain('product')
-                        ->setRefId($item->getId())->setType('default')->setStatus(1));
+                if (!$item->getListItem('catalog', 'default', (string) $categoryId, false)) {
+                    $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
+                    $item->addListItem('catalog', $link, $category);
                 }
             }
+            $manager->save($item);
             $manager->commit();
         } catch (\Throwable $error) {
             $manager->rollback();
@@ -246,7 +243,7 @@ class MawkebMerchantController extends Controller
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'product');
-        $item = $manager->get($id, ['price','stock','text']);
+        $item = $manager->get($id, ['price','stock','text','catalog','media']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
