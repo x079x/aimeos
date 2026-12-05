@@ -175,7 +175,27 @@ class MawkebMerchantController extends Controller
                 if (ctype_digit($q) && strlen($q) < 18) { $query->orWhere('id', (int) $q); }
             });
         }
-        $rows = $query->orderByDesc('id')->paginate(25, ['id','invoiceno','ctime','price','costs','currencyid','statuspayment','statusdelivery'])->withQueryString();
+        $columns = ['id', 'invoiceno', 'ctime', 'price', 'costs', 'currencyid', 'statuspayment', 'statusdelivery'];
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($query, $columns) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, chr(239).chr(187).chr(191));
+                fputcsv($out, ['رقم الطلب', 'رقم الفاتورة', 'التاريخ', 'السعر', 'التكاليف', 'العملة', 'حالة الدفع', 'حالة التوصيل'], ',', '"', '');
+                foreach ($query->select($columns)->lazyByIdDesc(500) as $order) {
+                    $values = [];
+                    foreach ($columns as $column) {
+                        $value = (string) $order->$column;
+                        if ($column === 'invoiceno' && preg_match('/^([[:space:]]*[=+@-]|[[:cntrl:]])/', $value)) {
+                            $value = "'".$value;
+                        }
+                        $values[] = $value;
+                    }
+                    fputcsv($out, $values, ',', '"', '');
+                }
+                fclose($out);
+            }, 'mawkeb-orders.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+        }
+        $rows = $query->orderByDesc('id')->paginate(25, $columns)->withQueryString();
         return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q]);
     }
 }
