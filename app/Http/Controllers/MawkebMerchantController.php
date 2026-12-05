@@ -33,6 +33,25 @@ class MawkebMerchantController extends Controller
         $item->addListItem('text',$link,$text);
     }
 
+    public function settings(Request $request)
+    {
+        $site = $this->site($request);
+        return view('mawkeb.settings', ['site'=>$site]);
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['label'=>['required','string','max:100']]);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
+        $manager = \Aimeos\MShop::create($context,'locale/site');
+        $item = $manager->get((string)$site->id);
+        abort_unless($item->getSiteId() === (string)$site->siteid,403);
+        $manager->save($item->setLabel($data['label']));
+        return redirect()->route('mawkeb.settings')->with('success','تم حفظ إعدادات المتجر.');
+    }
+
     public function products(Request $request)
     {
         $site = $this->site($request);
