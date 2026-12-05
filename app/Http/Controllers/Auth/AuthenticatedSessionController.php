@@ -30,7 +30,7 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(airoute( 'aimeos_home' ));
+        return redirect()->route('mawkeb.dashboard');
     }
 
     /**
@@ -44,6 +44,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect(airoute( 'aimeos_home' ));
+        return redirect()->route('mawkeb.home');
     }
 }
