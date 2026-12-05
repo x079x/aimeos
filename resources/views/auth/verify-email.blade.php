@@ -1,31 +1,16 @@
 <x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('Thanks for signing up! Before getting started, could you verify your email address by clicking on the link we just emailed to you? If you didn\'t receive the email, we will gladly send you another.') }}
-    </div>
-
-    @if (session('status') == 'verification-link-sent')
-        <div class="mb-4 font-medium text-sm text-green-600">
-            {{ __('A new verification link has been sent to the email address you provided during registration.') }}
-        </div>
+    <h1 class="text-2xl font-bold mb-3">تأكيد البريد الإلكتروني</h1>
+    <p class="mb-4 text-sm text-gray-600">لحماية متجرك، يجب تأكيد البريد الإلكتروني قبل تفعيل إدارة المنتجات والطلبات.</p>
+    @if(session('status') === 'mail-unavailable' || in_array(config('mail.default'), ['array', 'log'], true))
+        <div class="mb-4 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-gray-800">خدمة إرسال البريد الإلكتروني غير مفعلة في النسخة التجريبية حالياً. يمكنك العودة إلى لوحة التاجر، لكن صلاحيات الإدارة ستظل مقيدة لحين التأكيد.</div>
+    @elseif(session('status') === 'verification-link-sent')
+        <p class="mb-4 text-sm text-green-700">تم طلب إرسال رابط تأكيد جديد. تحقق من بريدك الإلكتروني.</p>
+    @else
+        <p class="mb-4 text-sm text-gray-600">افتح رابط التأكيد في بريدك الإلكتروني أو اطلب إرساله مجدداً.</p>
     @endif
-
-    <div class="mt-4 flex items-center justify-between">
-        <form method="POST" action="{{ airoute('verification.send') }}">
-            @csrf
-
-            <div>
-                <x-primary-button>
-                    {{ __('Resend Verification Email') }}
-                </x-primary-button>
-            </div>
-        </form>
-
-        <form method="POST" action="{{ airoute('logout') }}">
-            @csrf
-
-            <button type="submit" class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
-                {{ __('Log Out') }}
-            </button>
-        </form>
-    </div>
+    @unless(in_array(config('mail.default'), ['array', 'log'], true))
+        <form method="POST" action="{{ airoute('verification.send') }}">@csrf<x-primary-button>إعادة إرسال رابط التأكيد</x-primary-button></form>
+    @endunless
+    <div class="mt-4"><a href="{{ route('mawkeb.dashboard') }}">العودة إلى لوحة التاجر</a></div>
+    <form class="mt-4" method="POST" action="{{ airoute('logout') }}">@csrf<button type="submit">تسجيل الخروج</button></form>
 </x-guest-layout>
