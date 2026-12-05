@@ -84,6 +84,16 @@ class MawkebMerchantController extends Controller
         return redirect()->route('mawkeb.products')->with('success', 'تم حفظ بيانات المنتج.');
     }
 
+    public function orderDetails(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $order = DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->first();
+        abort_unless($order, 404);
+        $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get(['name','prodcode','quantity','price','currencyid']);
+        $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','firstname','lastname','mobile','telephone','city','state','address1','address2','address3']);
+        return response()->view('mawkeb.order-details', compact('site','order','products','addresses'))->header('Cache-Control','private, no-store');
+    }
+
     public function orders(Request $request)
     {
         $site = $this->site($request);
