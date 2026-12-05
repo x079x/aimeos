@@ -15,9 +15,12 @@ class EmailVerificationNotificationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(airoute( 'aimeos_home' ));
+            return redirect()->route('mawkeb.dashboard');
         }
 
+        if (in_array(config('mail.default'), ['array', 'log'], true)) {
+            return back()->with('status', 'mail-unavailable');
+        }
         $request->user()->sendEmailVerificationNotification();
 
         return back()->with('status', 'verification-link-sent');
