@@ -93,6 +93,17 @@ class MawkebMerchantController extends Controller
                 }
                 $manager->save($item);
             }
+            if (!empty($data['enabled'])) {
+                // Keep the shopper's explicit choices when checkout replaces a service.
+                $plugins = \Aimeos\MShop::create($context, 'plugin');
+                $filter = $plugins->filter()->add('plugin.siteid', '==', $site->siteid)
+                    ->add('plugin.type', '==', 'order')->add('plugin.provider', '==', 'Autofill');
+                foreach ($plugins->search($filter) as $plugin) {
+                    $config = $plugin->getConfig();
+                    $config['delivery'] = $config['payment'] = $config['orderservice'] = 0;
+                    $plugins->save($plugin->setConfig($config));
+                }
+            }
             $manager->commit();
         } catch (\Throwable $error) {
             $manager->rollback();
@@ -192,7 +203,7 @@ class MawkebMerchantController extends Controller
         ]);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
-        $manager = \Aimeos\MShop::create($context,'product');
+        $manager = \Aimeos\MShop::create($context,'index');
         $item = $manager->create()->setType('default')->setCode($data['code'])->setLabel($data['label'])->setStatus(0);
         $price = \Aimeos\MShop::create($context,'price')->create()->setType('default')->setDomain('product')->setCurrencyId('ILS')->setValue($data['price'])->setQuantity(1)->setStatus(1);
         $price->setRebate(number_format(($data['original_price'] ?? $data['price']) - $data['price'], 2, '.', ''));
@@ -242,7 +253,7 @@ class MawkebMerchantController extends Controller
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
-        $manager = \Aimeos\MShop::create($context, 'product');
+        $manager = \Aimeos\MShop::create($context, 'index');
         $item = $manager->get($id, ['price','stock','text','catalog','media']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
