@@ -78,6 +78,7 @@ Route::middleware('auth')->prefix('merchant')->group(function () {
     Route::post('products', [\App\Http\Controllers\MawkebMerchantController::class, 'storeProduct'])->name('mawkeb.products.store');
     Route::get('products/{id}/edit', [\App\Http\Controllers\MawkebMerchantController::class, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
     Route::patch('products/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'updateProduct'])->whereNumber('id')->name('mawkeb.products.update');
+    Route::get('orders/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
     Route::get('orders', [\App\Http\Controllers\MawkebMerchantController::class, 'orders'])->name('mawkeb.orders');
 });
 
