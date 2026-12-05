@@ -52,6 +52,49 @@ class MawkebMerchantController extends Controller
         return redirect()->route('mawkeb.settings')->with('success','تم حفظ إعدادات المتجر.');
     }
 
+    private function image($context, $item, Request $request): ?string
+    {
+        if (!$request->hasFile('image')) { return null; }
+        $file = $request->file('image');
+        $folder = 'mawkeb/'.hash('sha256',$context->locale()->getSiteId());
+        $name = bin2hex(random_bytes(20)).'.jpg';
+        $dir = public_path('aimeos/'.$folder);
+        if (!is_dir($dir) && !mkdir($dir,0755,true) && !is_dir($dir)) { throw new \RuntimeException('Media directory unavailable'); }
+        $raw = file_get_contents($file->getRealPath());
+        $source = imagecreatefromstring($raw);
+        if (!$source) { throw \Illuminate\Validation\ValidationException::withMessages(['image'=>'الصورة غير صالحة']); }
+        $w = imagesx($source); $h = imagesy($source);
+        $scale = min(1,1600/max($w,$h));
+        $output = imagecreatetruecolor(max(1,(int)($w*$scale)),max(1,(int)($h*$scale)));
+        imagefill($output,0,0,imagecolorallocate($output,255,255,255));
+        imagecopyresampled($output,$source,0,0,0,0,imagesx($output),imagesy($output),$w,$h);
+        if (!imagejpeg($output,$dir.'/'.$name,88)) { throw new \RuntimeException('Image write failed'); }
+        $path = $folder.'/'.$name;
+        $media = \Aimeos\MShop::create($context,'media')->create()->setType('default')->setDomain('product')->setMimeType('image/jpeg')->setLabel($item->getLabel())->setUrl($path)->setPreview($path)->setStatus(1);
+        $link = \Aimeos\MShop::create($context,'product/lists')->create()->setType('default')->setStatus(1)->setPosition($item->getListItems('media',null,null,false)->count());
+        $item->addListItem('media',$link,$media);
+        return $dir.'/'.$name;
+    }
+
+    private function categories($site)
+    {
+        return DB::table('mshop_catalog')->where('siteid',$site->siteid)->where('status',1)->orderBy('label')->get(['id','label']);
+    }
+
+    private function assignCategory($context, $site, $item, $categoryId): void
+    {
+        if (!$categoryId) { return; }
+        abort_unless(DB::table('mshop_catalog')->where('siteid',$site->siteid)->where('id',$categoryId)->where('status',1)->exists(),403);
+        $manager = \Aimeos\MShop::create($context,'catalog');
+        $category = $manager->get((string)$categoryId,['product']);
+        abort_unless($category->getSiteId() === (string)$site->siteid,403);
+        if (!$category->getListItem('product','default',$item->getId(),false)) {
+            $link = \Aimeos\MShop::create($context,'catalog/lists')->create()->setType('default')->setRefId($item->getId())->setStatus(1);
+            $category->addListItem('product',$link);
+            $manager->save($category);
+        }
+    }
+
     public function products(Request $request)
     {
         $site = $this->site($request);
@@ -68,7 +111,8 @@ class MawkebMerchantController extends Controller
 
     public function createProduct(Request $request)
     {
-        return view('mawkeb.product-create', ['site'=>$this->site($request)]);
+        $site = $this->site($request);
+        return view('mawkeb.product-create', ['site'=>$site,'categories'=>$this->categories($site)]);
     }
 
     public function storeProduct(Request $request)
@@ -80,6 +124,8 @@ class MawkebMerchantController extends Controller
             'price'=>['required','numeric','min:0','max:999999','decimal:0,2'],
             'stock'=>['required','integer','min:0','max:1000000'],
             'description'=>['nullable','string','max:10000'],
+            'image'=>['nullable','image','mimes:jpg,jpeg,png','max:4096','dimensions:max_width=4096,max_height=4096'],
+            'category'=>['nullable','integer'],
         ]);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
@@ -91,7 +137,9 @@ class MawkebMerchantController extends Controller
         $stock = \Aimeos\MShop::create($context,'stock')->create()->setType('default')->setStockLevel((int)$data['stock']);
         $item->addStockItem($stock);
         $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
-        $manager->save($item);
+        $this->image($context,$item,$request);
+        $item = $manager->save($item);
+        $this->assignCategory($context,$site,$item,$data['category'] ?? null);
         return redirect()->route('mawkeb.products')->with('success','تم إنشاء المنتج كمسودة. راجع التصنيف والصور قبل نشره.');
     }
 
@@ -102,7 +150,7 @@ class MawkebMerchantController extends Controller
         abort_unless($product, 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
-        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock','text']);
+        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock','text','media']);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
         $price = $prices->count() === 1 ? $prices->first()->getValue() : null;
@@ -110,7 +158,9 @@ class MawkebMerchantController extends Controller
         $texts = $item->getRefItems('text','long','default',false)->filter(fn($t) => $t->getSiteId() === (string)$site->siteid && $t->getLanguageId() === 'ar');
         $description = $texts->count() === 1 ? html_entity_decode(strip_tags($texts->first()->getContent()),ENT_QUOTES | ENT_HTML5,'UTF-8') : '';
         $descriptionEditable = $texts->count() <= 1;
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable'));
+        $categories = $this->categories($site);
+        $images = $item->getRefItems('media',null,'default',false)->filter(fn($m) => $m->getSiteId() === (string)$site->siteid);
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','images'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -122,12 +172,14 @@ class MawkebMerchantController extends Controller
             'price' => ['nullable','numeric','min:0','max:999999','decimal:0,2'],
             'stock' => ['nullable','integer','min:0','max:1000000'],
             'description' => ['nullable','string','max:10000'],
+            'image'=>['nullable','image','mimes:jpg,jpeg,png','max:4096','dimensions:max_width=4096,max_height=4096'],
+            'category'=>['nullable','integer'],
         ]);
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'product');
-        $item = $manager->get($id, ['price','stock','text']);
+        $item = $manager->get($id, ['price','stock','text','media']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
@@ -150,7 +202,9 @@ class MawkebMerchantController extends Controller
         if (array_key_exists('description',$data)) {
             $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
         }
-        $manager->save($item);
+        $this->image($context,$item,$request);
+        $item = $manager->save($item);
+        $this->assignCategory($context,$site,$item,$data['category'] ?? null);
         return redirect()->route('mawkeb.products')->with('success', 'تم حفظ بيانات المنتج.');
     }
 
