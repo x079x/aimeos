@@ -44,7 +44,7 @@ class RegisteredUserController extends Controller
         Auth::login($user);
 
         $params = config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) && $request->code ? ['site' => $request->code] : [];
-        return redirect(airoute( 'aimeos_home', $params ));
+        return redirect()->route('mawkeb.dashboard');
     }
 
 
@@ -60,6 +60,7 @@ class RegisteredUserController extends Controller
         $manager = \Aimeos\MShop::create( $context, 'locale/site' );
 
         $site = $request->route( 'site', $request->input( 'site', config( 'shop.mshop.locale.site', 'default' ) ) );
+        if (config('app.shop_multishop') && config('app.shop_registration')) { $site = 'default'; }
         $root = $manager->find( $site );
         $siteId = $root->getSiteId();
 
@@ -72,6 +73,14 @@ class RegisteredUserController extends Controller
             \Aimeos\Setup::use( new \Aimeos\Bootstrap() )->context( $context )->verbose( '' )->up( $code );
 
             $siteId = $site->getSiteId();
+            $locale = \Aimeos\MShop::create($context, 'locale');
+            $context->setLocale($locale->create()->setSiteId($siteId));
+            $items = $locale->search($locale->filter()->add('locale.siteid', '==', $siteId));
+            $target = null;
+            foreach ($items as $item) {
+                if ($item->getLanguageId() === 'ar' && $item->getCurrencyId() === 'ILS') { $target = $item; break; }
+            }
+            $locale->save(($target ?? $locale->create())->setSiteId($siteId)->setLanguageId('ar')->setCurrencyId('ILS')->setStatus(1)->setPosition(0));
         }
 
         return $siteId;
