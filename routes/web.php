@@ -49,6 +49,29 @@ if( $conf['prefix'] )
     Route::view('/', 'mawkeb.home')->name('mawkeb.home');
 }
 
+Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
+    $user = $request->user();
+    $site = \Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('siteid', (string) $user->siteid)->where('status', 1)->first();
+    $code = $site->code ?? 'default';
+    $params = ['locale' => 'ar', 'site' => $code];
+    $verified = $user->hasVerifiedEmail();
+    $hasSite = $site !== null;
+    $counts = [];
+    if ($verified && $hasSite) {
+        $counts['products'] = \Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid', (string) $site->siteid)->count();
+        $counts['orders'] = \Illuminate\Support\Facades\DB::table('mshop_order')->where('siteid', (string) $site->siteid)->count();
+    }
+    return view('mawkeb.dashboard', [
+        'user' => $user, 'verified' => $verified, 'hasSite' => $hasSite,
+        'siteLabel' => $site->label ?? 'متاجر موكب',
+        'counts' => $counts,
+        'storeUrl' => route('aimeos_home', $params),
+        'adminUrl' => url('/admin/'.rawurlencode($code).'/jqadm/search/dashboard'),
+        'logoutUrl' => route('logout', $params),
+        'verifyUrl' => route('verification.notice', $params),
+    ]);
+})->middleware('auth')->name('mawkeb.dashboard');
+
 Route::group($conf ?? [], function() {
     require __DIR__.'/auth.php';
 });
