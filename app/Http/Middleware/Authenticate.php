@@ -15,7 +15,7 @@ class Authenticate extends Middleware
     protected function redirectTo($request)
     {
         if (! $request->expectsJson()) {
-            return airoute('login');
+            return route('login', ['locale' => $request->route('locale') ?: 'ar', 'site' => $request->route('site') ?: 'default']);
         }
     }
 }
