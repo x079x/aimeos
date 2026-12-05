@@ -45,3 +45,38 @@ Artisan::command('mawkeb:locale', function () {
     }
     $this->info('Default store locale: ar / ILS');
 })->purpose('Configure the MawkeB default store for Arabic and shekels');
+
+Artisan::command('mawkeb:demo-catalog', function () {
+    $context = app('aimeos.context')->get(false);
+    $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap('default', 'ar', 'ILS'));
+    $siteId = $context->locale()->getSiteId();
+    $products = \Aimeos\MShop::create($context, 'index');
+    $products->begin();
+    try {
+        if (\Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid', $siteId)->exists()) {
+            $products->commit();
+            return;
+        }
+        $catalog = \Aimeos\MShop::create($context, 'catalog');
+        $category = $catalog->search($catalog->filter(true)->add('catalog.siteid', '==', $siteId)->order('catalog.level'))->first();
+        $category ??= $catalog->insert($catalog->create()->setCode('mawkeb-demo')->setLabel('منتجات موكب')->setStatus(1));
+        $links = \Aimeos\MShop::create($context, 'product/lists');
+        foreach (['headphones' => ['سماعات لاسلكية', 89], 'backpack' => ['حقيبة ظهر', 65], 'watch' => ['ساعة يد كلاسيكية', 120]] as $code => [$label, $value]) {
+            $product = $products->create()->setType('default')->setCode('mawkeb-demo-'.$code)->setLabel($label)->setStatus(1);
+            $mediaManager = \Aimeos\MShop::create($context, 'media');
+            $file = public_path('mawkeb-demo/'.$code.'.jpg');
+            $upload = new \GuzzleHttp\Psr7\UploadedFile($file, filesize($file), UPLOAD_ERR_OK, $code.'.jpg', 'image/jpeg');
+            $media = $mediaManager->upload($mediaManager->create()->setDomain('product')->setType('default'), $upload);
+            $price = \Aimeos\MShop::create($context, 'price')->create()->setType('default')->setDomain('product')->setCurrencyId('ILS')->setValue($value)->setQuantity(1);
+            foreach (['media' => $media, 'catalog' => $category, 'price' => $price] as $domain => $ref) {
+                $product->addListItem($domain, $links->create()->setType('default')->setStatus(1), $ref);
+            }
+            $product->addStockItem(\Aimeos\MShop::create($context, 'stock')->create()->setType('default')->setStockLevel(25));
+            $products->save($product);
+        }
+        $products->commit();
+    } catch (\Throwable $error) {
+        $products->rollback();
+        throw $error;
+    }
+})->purpose('Populate an empty default preview shop with three sample products');
