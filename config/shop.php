@@ -205,6 +205,110 @@ return array_replace_recursive( $multiroute, $multishop + [
 				],
 			],
 			'common' => [
+                // Local COD checkout: collect delivery contact details without requiring email or postal code.
+                'address' => [
+                    'payment' => [
+                        'mandatory' => ['firstname', 'lastname', 'mobile', 'city', 'address2', 'address1', 'countryid'],
+                        'optional' => ['email', 'address3'],
+                        'hidden' => [],
+                    ],
+                    'delivery' => [
+                        'mandatory' => ['firstname', 'lastname', 'mobile', 'city', 'address2', 'address1', 'countryid'],
+                        'optional' => ['email', 'address3'],
+                        'hidden' => [],
+                    ],
+                    'validate' => [
+                        'mobile' => '^[+0-9٠-٩۰-۹][0-9٠-٩۰-۹ ()+-]{6,23}
+					// 'force' => true // enforce caching for logged in users
+				],
+			],
+			'catalog' => [
+				'lists' => [
+					'basket-add' => true, // shows add to basket in list views
+					// 'infinite-scroll' => true, // load more products in list view
+					// 'size' => 48, // number of products per page
+				],
+				'selection' => [
+					'type' => [// how variant attributes are displayed
+						'color' => 'radio',
+						'length' => 'radio',
+						'width' => 'radio',
+					],
+				],
+			],
+		],
+	],
+
+	'controller' => [
+		'frontend' => [
+			'catalog' => [
+				'levels-always' => 3 // number of category levels for mega menu
+			]
+		]
+	],
+
+	'i18n' => [
+        'ar' => [
+            'client' => [
+                'First name' => ['الاسم الأول'],
+                'Last name' => ['اسم العائلة'],
+                'Mobile' => ['رقم الهاتف'],
+                'City' => ['المحافظة / المدينة'],
+                'Additional' => ['المنطقة / الحي'],
+                'Street' => ['العنوان بالتفصيل'],
+                'Additional 2' => ['تفاصيل إضافية للعنوان'],
+                'E-Mail' => ['البريد الإلكتروني (اختياري)'],
+                'Country' => ['الدولة'],
+                'Basket' => ['سلة المشتريات'],
+                'Checkout' => ['إتمام الطلب'],
+                'address' => ['بيانات العميل'],
+                'delivery' => ['التوصيل'],
+                'payment' => ['الدفع'],
+                'summary' => ['مراجعة الطلب'],
+                'Next' => ['متابعة'],
+                'Previous' => ['رجوع'],
+            ],
+        ],
+		'en' => [
+			'client' => [
+				'Suppliers' => ['Brands']
+			]
+		]
+	],
+
+	'madmin' => [
+		'cache' => [
+			'manager' => [
+				// 'name' => 'None', // Disable caching for development
+			],
+		],
+		'log' => [
+			'manager' => [
+				// 'loglevel' => 7, // Enable debug logging into madmin_log table
+			],
+		],
+	],
+
+	'mshop' => [
+		'locale' => [
+			// 'site' => '<custom site code>', // used instead of "default"
+		]
+	],
+
+
+	'command' => [
+	],
+
+	'frontend' => [
+	],
+
+	'backend' => [
+	],
+
+] );
+,
+                    ],
+                ],
 				'cache' => [
 					// 'force' => true // enforce caching for logged in users
 				],
