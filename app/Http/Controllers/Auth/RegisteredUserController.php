@@ -35,6 +35,7 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $request->merge(['code' => strtolower(trim((string)$request->input('code')))]);
         $this->check($request);
 
         $user = $this->user($request);
@@ -67,7 +68,7 @@ class RegisteredUserController extends Controller
         if( config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) )
         {
             $code = $request->code;
-            $item = $manager->create()->setCode( $code )->setLabel( $code )->setStatus( 1 );
+            $item = $manager->create()->setCode( $code )->setLabel( strip_tags($request->input('store_name', $code)) )->setStatus( 1 );
             $site = $manager->insert( $item, $root->getId() );
 
             \Aimeos\Setup::use( new \Aimeos\Bootstrap() )->context( $context )->verbose( '' )->up( $code );
@@ -96,7 +97,7 @@ class RegisteredUserController extends Controller
     protected function user(Request $request) : \App\Models\User
     {
         $user = User::create([
-            'name' => strip_tags( $request->code ?? $request->name ),
+            'name' => strip_tags( $request->input('name') ?: $request->code ),
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'siteid' => $this->siteid($request),
@@ -134,7 +135,7 @@ class RegisteredUserController extends Controller
         ];
 
         if( config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) ) {
-            $rules['code'] = ['required', 'string', 'max:255', 'unique:mshop_locale_site', 'regex:/^[a-z0-9\-]+(\.[a-z0-9\-]+)?$/i'];
+            $rules['code'] = ['required', 'string', 'min:3', 'max:50', 'unique:mshop_locale_site,code', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'not_in:default,admin,merchant,api,www,mail,shop'];
         } else {
             $rules['name'] = ['required', 'string', 'max:255'];
         }
