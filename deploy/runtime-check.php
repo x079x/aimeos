@@ -59,6 +59,22 @@ if (getenv('RAILWAY_ENVIRONMENT_NAME') === 'staging') {
             $provider = $manager->getProvider($item,'delivery');
             $check($provider->isAvailable($basket->get()) === $expected,'basket delivery eligibility '.$code);
         }
+
+        // Synthetic prices only: these service objects are never saved to the database.
+        $priceManager = \Aimeos\MShop::create($context,'price');
+        $links = \Aimeos\MShop::create($context,'service/lists');
+        $delivery = $manager->create()->setType('delivery')->setProvider('Standard')->setCode('mawkeb-westbank')->setLabel('Smoke delivery');
+        $payment = $manager->create()->setType('payment')->setProvider('PostPay')->setCode('mawkeb-cod')->setLabel('Smoke COD');
+        foreach ([[$delivery,'20.00'],[$payment,'0.00']] as [$service,$fee]) {
+            $price = $priceManager->create()->setType('default')->setDomain('service')->setCurrencyId('ILS')->setQuantity(1)->setValue('0.00')->setCosts($fee)->setStatus(1);
+            $service->addListItem('price',$links->create()->setType('default')->setStatus(1),$price);
+        }
+        $check(abs((float)$manager->getProvider($delivery,'delivery')->calcPrice($basket->get())->getCosts()-20.0)<0.001,'synthetic delivery price 20 ILS');
+        $check(abs((float)$manager->getProvider($payment,'payment')->calcPrice($basket->get())->getCosts())<0.001,'synthetic COD fee zero');
+        $basket->addService($delivery);
+        $basket->addService($payment);
+        $check(abs((float)$basket->get()->getCosts('delivery')-20.0)<0.001,'basket shipping cost 20 ILS');
+        $check(abs((float)$basket->get()->getPrice()->getValue()+(float)$basket->get()->getCosts('delivery')+(float)$basket->get()->getCosts('payment')-198.0)<0.001,'basket merchandise plus shipping 198 ILS');
     } finally {
         $basket->clear();
     }
