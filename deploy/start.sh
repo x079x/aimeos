@@ -39,4 +39,5 @@ rm -f /etc/apache2/mods-enabled/mpm_event.load /etc/apache2/mods-enabled/mpm_eve
 a2enmod mpm_prefork
 php deploy/runtime-check.php || echo 'WARNING: MawkeB runtime verification failed; see deployment logs'
 apache2ctl configtest
+(php deploy/http-check.php || echo 'WARNING: MawkeB HTTP verification failed') &
 exec apache2-foreground
