@@ -1,16 +1,25 @@
 {
     "name": "aimeos/aimeos",
     "description": "Aimeos ecommerce and shop system",
-    "keywords": ["aimeos", "ecommerce", "shop", "laravel", "distribution"],
+    "keywords": [
+        "aimeos",
+        "ecommerce",
+        "shop",
+        "laravel",
+        "distribution"
+    ],
     "license": "MIT",
     "type": "project",
-    "repositories": [{
-        "type": "composer",
-        "url": "https://packages.aimeos.org/aimeoscom"
-    }, {
-        "type": "path",
-        "url": "packages/*"
-    }],
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://packages.aimeos.org/aimeoscom"
+        },
+        {
+            "type": "path",
+            "url": "packages/*"
+        }
+    ],
     "require": {
         "php": "^8.1",
         "composer-runtime-api": "^2.2",
@@ -39,7 +48,10 @@
             "App\\": "app/",
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
-        }
+        },
+        "classmap": [
+            "app/Aimeos/"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
