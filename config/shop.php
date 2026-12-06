@@ -311,6 +311,11 @@ return array_replace_recursive( $multiroute, $multishop + [
 	],
 
 	'mshop' => [
+        'service' => [
+            'provider' => [
+                'delivery' => ['decorators' => ['MawkeBRegion']],
+            ],
+        ],
 		'locale' => [
 			// 'site' => '<custom site code>', // used instead of "default"
 		]
