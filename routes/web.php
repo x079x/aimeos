@@ -56,10 +56,15 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     $params = ['locale' => 'ar', 'site' => $code];
     $verified = $user->hasVerifiedEmail();
     $hasSite = $site !== null;
+    if ($verified && $hasSite && !$user->superuser) {
+        abort_unless(app('\\Aimeos\\Shop\\Base\\Support')->checkUserGroup($user, ['admin', 'editor']), 403);
+    }
     $counts = [];
     if ($verified && $hasSite) {
         $counts['products'] = \Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid', (string) $site->siteid)->count();
         $counts['orders'] = \Illuminate\Support\Facades\DB::table('mshop_order')->where('siteid', (string) $site->siteid)->count();
+        $counts['active'] = \Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid', (string) $site->siteid)->where('status', 1)->count();
+        $counts['pending'] = \Illuminate\Support\Facades\DB::table('mshop_order')->where('siteid', (string) $site->siteid)->where('statusdelivery', 1)->count();
     }
     return view('mawkeb.dashboard', [
         'user' => $user, 'verified' => $verified, 'hasSite' => $hasSite,
