@@ -197,6 +197,22 @@ return array_replace_recursive( $multiroute, $multishop + [
 		]
 	],
 
+    'common' => [
+        'countries' => ['PS', 'IL'],
+        'states' => [
+            'PS' => [
+                'JEN' => 'جنين', 'TUB' => 'طوباس', 'TUL' => 'طولكرم',
+                'NAB' => 'نابلس', 'QAL' => 'قلقيلية', 'SAL' => 'سلفيت',
+                'RAM' => 'رام الله والبيرة', 'JER' => 'أريحا والأغوار',
+                'JRS' => 'القدس', 'BET' => 'بيت لحم', 'HEB' => 'الخليل',
+            ],
+            'IL' => [
+                'NORTH' => 'الشمال', 'HAIFA' => 'حيفا', 'CENTER' => 'المركز',
+                'TELAVIV' => 'تل أبيب', 'JERUSALEM' => 'القدس', 'SOUTH' => 'الجنوب',
+            ],
+        ],
+    ],
+
 	'client' => [
 		'html' => [
 			'basket' => [
@@ -208,20 +224,23 @@ return array_replace_recursive( $multiroute, $multishop + [
                 // Local COD checkout: collect delivery contact details without requiring email or postal code.
                 'address' => [
                     'payment' => [
-                        'mandatory' => ['firstname', 'lastname', 'mobile', 'city', 'address2', 'address1', 'countryid'],
-                        'optional' => ['email', 'address3'],
+                        'mandatory' => ['firstname', 'lastname', 'mobile', 'state', 'city', 'address1', 'countryid'],
+                        'optional' => ['email', 'address2', 'address3'],
                         'hidden' => [],
                     ],
                     'delivery' => [
-                        'mandatory' => ['firstname', 'lastname', 'mobile', 'city', 'address2', 'address1', 'countryid'],
-                        'optional' => ['email', 'address3'],
+                        'mandatory' => ['firstname', 'lastname', 'mobile', 'state', 'city', 'address1', 'countryid'],
+                        'optional' => ['email', 'address2', 'address3'],
                         'hidden' => [],
                     ],
                     'validate' => [
-                        'mobile' => '^[+0-9٠-٩۰-۹][0-9٠-٩۰-۹ ()+-]{6,23}
-					// 'force' => true // enforce caching for logged in users
-				],
-			],
+                        'mobile' => '^[+0-9٠-٩۰-۹][0-9٠-٩۰-۹ ()+-]{6,23}$',
+                    ],
+                ],
+                'cache' => [
+                    // 'force' => true
+                ],
+            ],
 			'catalog' => [
 				'lists' => [
 					'basket-add' => true, // shows add to basket in list views
@@ -253,8 +272,10 @@ return array_replace_recursive( $multiroute, $multishop + [
                 'First name' => ['الاسم الأول'],
                 'Last name' => ['اسم العائلة'],
                 'Mobile' => ['رقم الهاتف'],
-                'City' => ['المحافظة / المدينة'],
-                'Additional' => ['المنطقة / الحي'],
+                'City' => ['المدينة / البلدة'],
+                'State' => ['المحافظة / المنطقة'],
+                'Select state' => ['اختر المحافظة / المنطقة'],
+                'Additional' => ['الحي (اختياري)'],
                 'Street' => ['العنوان بالتفصيل'],
                 'Additional 2' => ['تفاصيل إضافية للعنوان'],
                 'E-Mail' => ['البريد الإلكتروني (اختياري)'],
