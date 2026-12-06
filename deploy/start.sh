@@ -37,5 +37,6 @@ sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${PORT:-80}>/" /etc/apache2/sites-a
 # Ensure only the PHP-compatible MPM is loaded at runtime.
 rm -f /etc/apache2/mods-enabled/mpm_event.load /etc/apache2/mods-enabled/mpm_event.conf /etc/apache2/mods-enabled/mpm_worker.load /etc/apache2/mods-enabled/mpm_worker.conf
 a2enmod mpm_prefork
+php deploy/runtime-check.php || echo 'WARNING: MawkeB runtime verification failed; see deployment logs'
 apache2ctl configtest
 exec apache2-foreground
