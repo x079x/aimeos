@@ -48,6 +48,17 @@ body .mw-header{display:flex;flex-wrap:wrap;gap:8px;padding:10px 4%}
 .mw-header .basket-mini-main,.mw-header .locale-select .select-menu{color:var(--mw-green)}
 @media(min-width:768px){.mw-header .navbar-collapse{align-items:center}.mw-search{width:min(26vw,310px)}}
 @media(max-width:767px){
-.mw-header .locale-select .select-dropdown{left:auto;right:0}
-html:has(.mw-header){overflow-x:clip}
+  .mw-header .locale-select ul.select-menu ul.select-dropdown{
+    display:none;
+    position:static;
+    margin:4px 0;
+    max-width:100%;
+  }
+  .mw-header .locale-select li.select-current:hover>ul.select-dropdown,
+  .mw-header .locale-select li.select-current:focus-within>ul.select-dropdown,
+  .mw-header .locale-select ul.select-menu ul.select-dropdown.active{
+    display:block;
+    visibility:visible;
+    opacity:1;
+  }
 }
