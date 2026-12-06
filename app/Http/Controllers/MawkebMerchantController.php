@@ -294,6 +294,24 @@ class MawkebMerchantController extends Controller
         return response()->view('mawkeb.order-details', compact('site','order','products','addresses') + ['states' => self::DELIVERY_STATUS])->header('Cache-Control','private, no-store');
     }
 
+    public function shipmentDraft(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $order = DB::table('mshop_order')->where('siteid',$site->siteid)->where('id',$id)->first();
+        abort_unless($order,404);
+        $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get();
+        $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get();
+        try {
+            $draft = \App\Support\ShipmentDraft::make($site,$order,$addresses,$products);
+        } catch (\DomainException $error) {
+            return back()->withErrors(['shipment'=>$error->getMessage()]);
+        }
+        return response()->json($draft,200,[
+            'Cache-Control'=>'private, no-store',
+            'Content-Disposition'=>'attachment; filename="mawkeb-shipment-'.$order->id.'.json"',
+        ],JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    }
+
     public function updateDelivery(Request $request, string $id)
     {
         $site = $this->site($request);
