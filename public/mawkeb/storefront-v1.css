@@ -62,3 +62,42 @@ body .mw-header{display:flex;flex-wrap:wrap;gap:8px;padding:10px 4%}
     opacity:1;
   }
 }
+
+/* Keep the primary purchase action readable even in a two-column phone grid. */
+#mw-products .price-list .value {
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  font-variant-numeric: tabular-nums;
+}
+#mw-products .addbasket .input-group {
+  display: grid;
+  grid-template-columns: minmax(44px,1fr) 44px;
+  gap: 6px;
+}
+#mw-products .addbasket .input-group > * {
+  margin: 0;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 9px;
+}
+#mw-products .addbasket input[type=number] {
+  grid-area: 1 / 1;
+  border: 1px solid var(--mw-line);
+  text-align: center;
+}
+#mw-products .addbasket .btn-pin {
+  grid-area: 1 / 2;
+  text-align: center;
+}
+#mw-products .addbasket .btn-action {
+  grid-area: 2 / 1 / 3 / -1;
+  font: 700 .9rem/1.4 Tahoma,Arial,sans-serif;
+  padding: 8px 4px;
+}
+#mw-products .addbasket .btn-action::before {
+  content: attr(title);
+  font-family: inherit;
+}
+#mw-products .addbasket :focus-visible {
+  outline: 2px solid var(--mw-green);
+  outline-offset: 2px;
+}
