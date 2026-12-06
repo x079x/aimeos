@@ -27,7 +27,7 @@ done
 php artisan aimeos:setup
 php artisan mawkeb:locale
 if [ "${RAILWAY_ENVIRONMENT_NAME:-}" = staging ]; then
-  php artisan mawkeb:demo-catalog
+  php artisan mawkeb:demo-catalog || echo 'WARNING: Demo catalog seed failed; starting web service anyway'
 fi
 if [ -n "${AIMEOS_ADMIN_EMAIL:-}" ] && [ -n "${AIMEOS_ADMIN_PASSWORD:-}" ]; then
   php artisan aimeos:account "$AIMEOS_ADMIN_EMAIL" --password="$AIMEOS_ADMIN_PASSWORD" --super --admin
