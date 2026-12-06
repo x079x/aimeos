@@ -335,10 +335,24 @@ class MawkebMerchantController extends Controller
         if ($q !== '') {
             $query->where(function ($query) use ($q) {
                 $query->where('invoiceno', 'ilike', '%'.$q.'%');
+                $query->orWhereExists(function ($address) use ($q) {
+                    $address->selectRaw('1')->from('mshop_order_address as address')
+                        ->whereColumn('address.parentid','mshop_order.id')
+                        ->whereColumn('address.siteid','mshop_order.siteid')
+                        ->where(function ($fields) use ($q) {
+                            $fields->where('address.mobile','ilike','%'.$q.'%')
+                                ->orWhere('address.telephone','ilike','%'.$q.'%')
+                                ->orWhere('address.firstname','ilike','%'.$q.'%')
+                                ->orWhere('address.lastname','ilike','%'.$q.'%');
+                        });
+                });
                 if (ctype_digit($q) && strlen($q) < 18) { $query->orWhere('id', (int) $q); }
             });
         }
-        $status = $request->validate(['delivery' => ['nullable', 'integer', 'between:-1,7']])['delivery'] ?? null;
+        $query->where(function ($scope) {
+            $scope->where('statusdelivery','>=',1);
+        });
+        $status = $request->validate(['delivery' => ['nullable', 'integer', 'between:1,7']])['delivery'] ?? null;
         if ($status !== null) {
             $query->where('statusdelivery', $status);
         }
@@ -363,6 +377,6 @@ class MawkebMerchantController extends Controller
             }, 'mawkeb-orders.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
         }
         $rows = $query->orderByDesc('id')->paginate(25, $columns)->withQueryString();
-        return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q,'states'=>self::DELIVERY_STATUS]);
+        return response()->view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q,'states'=>array_filter(self::DELIVERY_STATUS,fn($key)=>$key>0,ARRAY_FILTER_USE_KEY)])->header('Cache-Control','private, no-store');
     }
 }
