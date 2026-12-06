@@ -32,26 +32,31 @@
 		<link rel="preload" href="{{ asset('vendor/shop/themes/default/assets/roboto-condensed-v19-latin-regular.woff2') }}" as="font" type="font/woff2" crossorigin>
 		<link rel="preload" href="{{ asset('vendor/shop/themes/default/assets/roboto-condensed-v19-latin-700.woff2') }}" as="font" type="font/woff2" crossorigin>
 		<link rel="preload" href="{{ asset('vendor/shop/themes/default/assets/bootstrap-icons.woff2') }}" as="font" type="font/woff2" crossorigin>
+	<link rel="stylesheet" href="{{ asset('mawkeb/storefront-v1.css') }}">
 	</head>
 	<body class="{{ $page ?? '' }}">
-		<nav class="navbar navbar-expand-md navbar-top">
-			<a class="navbar-brand" href="{{ airoute('aimeos_home') }}">
+		<nav class="navbar navbar-expand-md navbar-top mw-header">
+			<a class="navbar-brand mw-wordmark" href="{{ airoute('aimeos_home') }}">
                 @if($logo = $aimeossite->getLogo())
                     <img height="40" src="{{ asset(app('aimeos.context')->get()->config()->get('resource/fs-media/baseurl').'/'.$logo) }}" alt="{{ $aimeossite->getLabel() }}">
                 @else
-                    {{ $aimeossite->getCode() === 'default' ? 'متاجر موكب' : $aimeossite->getLabel() }}
+                    {{ $aimeossite->getCode() === 'default' ? 'موكب' : $aimeossite->getLabel() }}
                 @endif
             </a>
 
-			<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-top" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation">
+			<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-top" aria-controls="navbar-top" aria-expanded="false" aria-label="القائمة">
 				<span class="navbar-toggler-icon"></span>
 			</button>
 			<div class="collapse navbar-collapse" id="navbar-top">
 				@yield('aimeos_head_nav')
+                @yield('aimeos_head_locale')
 			</div>
 
-			@yield('aimeos_head_locale')
-			@yield('aimeos_head_search')
+
+			<form class="mw-search" method="get" action="{{ airoute('aimeos_shop_list') }}" role="search">
+                <input aria-label="ابحث عن منتج" name="f_search" value="{{ request()->string('f_search') }}" placeholder="ابحث عن منتج">
+                <button aria-label="بحث">بحث</button>
+            </form>
 
 			<ul class="navbar-nav">
 				@if (Auth::guest() && config('app.shop_registration'))
@@ -82,7 +87,7 @@
 		</div>
 
 
-		<footer class="py-4 text-center"><a href="{{ airoute('aimeos_home') }}">{{ $aimeossite->getCode() === 'default' ? 'متاجر موكب' : $aimeossite->getLabel() }}</a> · <a href="{{ airoute('aimeos_shop_basket') }}">السلة</a></footer>
+		<footer class="mw-footer"><a href="{{ airoute('aimeos_home') }}">{{ $aimeossite->getCode() === 'default' ? 'متاجر موكب' : $aimeossite->getLabel() }}</a><a href="{{ airoute('aimeos_shop_basket') }}">سلة التسوّق</a></footer>
 
 
 

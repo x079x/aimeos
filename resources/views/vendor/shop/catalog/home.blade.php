@@ -27,10 +27,19 @@
 @stop
 
 @section('aimeos_body')
-    <section class="container py-4" dir="rtl">
-        <h1>{{ $aimeossite->getCode() === 'default' ? 'متجر موكب التجريبي' : $aimeossite->getLabel() }}</h1>
-        @if($aimeossite->getCode() === 'default')<p>منتجات تجريبية لمعاينة المتجر والأسعار بالشيكل.</p>@endif
-        <h2 class="h4 mt-4">المنتجات</h2>
+    @if($aimeossite->getCode() === 'default')
+        <section class="mw-feature" aria-labelledby="mw-feature-title">
+            <img src="{{ asset('mawkeb-demo/headphones.jpg') }}" alt="سماعات رأس سوداء على خلفية صفراء" fetchpriority="high">
+            <div class="mw-feature-copy">
+                <h1 id="mw-feature-title">متجر موكب</h1>
+                <p>تصفّح التشكيلة التجريبية بالشيكل.</p>
+                <a href="#mw-products">تسوّق المنتجات <span aria-hidden="true">←</span></a>
+            </div>
+        </section>
+    @endif
+    <section class="mw-catalog" id="mw-products" dir="rtl">
+        @if($aimeossite->getCode() !== 'default')<h1>{{ $aimeossite->getLabel() }}</h1>@endif
+        <h2>المنتجات</h2>
         <?= $aibody['catalog/lists'] ?? '' ?>
     </section>
 	<?= $aibody['catalog/home'] ?? '' ?>
