@@ -40,12 +40,12 @@ if (getenv('RAILWAY_ENVIRONMENT_NAME') === 'staging') {
     try {
         $basket->clear();
         $filter = $products->filter(true)->add('product.siteid','==',$locale->getSiteId())->add('product.code','==','mawkeb-demo-headphones');
-        $sample = $products->search($filter,['price','stock','attribute'])->first();
+        $sample = $products->search($filter,['price','stock','attribute','catalog','product'])->first();
         $check($sample !== null,'basket sample exists');
         $basket->addProduct($sample,2);
         $items = $basket->get()->getProducts();
         $check(count($items) === 1,'basket contains one product line');
-        $line = reset($items);
+        $line = is_array($items) ? reset($items) : $items->first();
         $check((float)$line->getQuantity() === 2.0,'basket quantity two');
         $check(abs((float)$line->getPrice()->getValue()*2-178.0)<0.001,'basket merchandise total 178 ILS');
         $basket->addAddress('payment',[
