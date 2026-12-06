@@ -82,10 +82,15 @@ Route::get('/merchant/platform', function (\Illuminate\Http\Request $request) {
     abort_unless($request->user()->superuser && $request->user()->hasVerifiedEmail(), 403);
     $stores = \Illuminate\Support\Facades\DB::table('mshop_locale_site as site')
         ->select('site.label', 'site.code', 'site.status')
+        ->selectSub(\Illuminate\Support\Facades\DB::table('users')->selectRaw('count(*)')->whereColumn('siteid','site.siteid'), 'accounts')
+        ->selectSub(\Illuminate\Support\Facades\DB::table('users')->selectRaw('count(*)')->whereColumn('siteid','site.siteid')->whereNotNull('email_verified_at'), 'verified_accounts')
         ->selectSub(\Illuminate\Support\Facades\DB::table('mshop_product')->selectRaw('count(*)')->whereColumn('siteid', 'site.siteid'), 'products')
         ->selectSub(\Illuminate\Support\Facades\DB::table('mshop_order')->selectRaw('count(*)')->whereColumn('siteid', 'site.siteid'), 'orders')
-        ->orderBy('site.id')->paginate(25);
-    return view('mawkeb.platform', compact('stores'));
+        ->when($request->filled('q'), function ($query) use ($request) {
+            $q = substr((string)$request->query('q'),0,100);
+            $query->where(fn($scope)=>$scope->where('site.label','ilike','%'.$q.'%')->orWhere('site.code','ilike','%'.$q.'%'));
+        })->orderBy('site.id')->paginate(25)->withQueryString();
+    return response()->view('mawkeb.platform', compact('stores'))->header('Cache-Control','private, no-store');
 })->middleware('auth')->name('mawkeb.platform');
 
 Route::middleware('auth')->prefix('merchant')->group(function () {
