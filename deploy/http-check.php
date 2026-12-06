@@ -24,7 +24,7 @@ foreach (['/ready','/','/ar/default','/ar/default/register','/ar/default/login',
     echo 'MAWKEB HTTP '.($ok?'OK':'FAIL').": ".$path." status=".$status.PHP_EOL;
     if (!$ok) $failures++;
 }
-foreach (['/merchant/dashboard','/merchant/products','/merchant/orders','/merchant/settings'] as $path) {
+foreach (['/merchant/dashboard','/merchant/products','/merchant/orders','/merchant/settings','/merchant/orders/1/shipment-draft'] as $path) {
     [$status,$body,$headers] = request($path);
     $location = implode(' ', array_filter($headers, fn($header)=>stripos($header,'Location:')===0));
     $ok = in_array($status,[302,303],true) && str_contains($location,'/login');
