@@ -101,3 +101,65 @@ body .mw-header{display:flex;flex-wrap:wrap;gap:8px;padding:10px 4%}
   outline: 2px solid var(--mw-green);
   outline-offset: 2px;
 }
+
+/* Product detail: keep the native basket form and variant/stock behavior intact. */
+body .catalog-detail .product > [class*="col-"] { min-width: 0; }
+body .catalog-detail-basic .name {
+  color: var(--mw-ink);
+  font: 800 clamp(1.5rem, 3vw, 2.4rem)/1.45 Tahoma,Arial,sans-serif;
+  overflow-wrap: anywhere;
+}
+body .catalog-detail-basket .price-list .value {
+  color: var(--mw-green);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body .catalog-detail-basket form.basket .addbasket > .input-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 100%;
+  align-items: stretch;
+}
+body .catalog-detail-basket form.basket .addbasket > .input-group > input[type=number] {
+  flex: 0 1 100px;
+  min-width: 64px;
+  max-width: 100px;
+  margin: 0;
+  border: 1px solid var(--mw-line);
+  border-radius: 9px;
+  text-align: center;
+  font-size: 16px;
+  min-height: 48px;
+}
+body .catalog-detail-basket form.basket .addbasket > .input-group > .btn-action {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 8px;
+  border-radius: 9px;
+  white-space: normal;
+  font: 700 1rem/1.5 Tahoma,Arial,sans-serif;
+}
+body .catalog-detail-basket .addbasket :focus-visible {
+  outline: 2px solid var(--mw-green);
+  outline-offset: 2px;
+}
+body .catalog-detail-basket .addbasket .btn-action:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+@media (max-width: 767px) {
+  body .catalog-detail { padding: 12px; }
+  body .catalog-detail .container-xxl { padding-inline: 4px; }
+  body .catalog-detail-basic { margin-top: 14px; }
+  body .catalog-detail-basket .items-selection select,
+  body .catalog-detail-basket .items-attribute select {
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
