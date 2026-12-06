@@ -8,10 +8,22 @@
         @csrf
 
         @if(config('app.shop_multishop') && config('app.shop_registration'))
+            <div class="mt-4">
+                <x-label for="name" :value="'اسم صاحب المتجر'" />
+                <x-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" autocomplete="name" maxlength="100" required />
+                <x-input-error :messages="$errors->get('name')" class="mt-2" />
+            </div>
+            <div class="mt-4">
+                <x-label for="store_name" :value="'اسم المتجر (يظهر للزبائن)'" />
+                <x-input id="store_name" class="block mt-1 w-full" type="text" name="store_name" :value="old('store_name')" maxlength="100" required />
+                <x-input-error :messages="$errors->get('store_name')" class="mt-2" />
+            </div>
             <!-- Code -->
             <div class="mt-4">
                 <x-label for="code" :value="'رابط المتجر (بالإنجليزية)'" />
-                <x-input id="code" class="block mt-1 w-full" type="text" name="code" dir="ltr" placeholder="my-store" :value="old('code')" autocomplete="username" required autofocus />
+                <x-input id="code" class="block mt-1 w-full" type="text" name="code" dir="ltr" placeholder="my-store" :value="old('code')" autocomplete="off" minlength="3" maxlength="50" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required />
+                <p class="text-sm text-gray-500 mt-2" dir="ltr">{{ url('/ar') }}/<span id="store-preview">my-store</span></p>
+                <p class="text-sm text-gray-500">أحرف إنجليزية صغيرة وأرقام وشرطات، من 3 إلى 50 حرفاً.</p>
                 <x-input-error :messages="$errors->get('code')" class="mt-2" />
             </div>
         @else
@@ -63,4 +75,5 @@
             </x-primary-button>
         </div>
     </form>
+<script>const code=document.getElementById('code');if(code){const preview=document.getElementById('store-preview');const update=()=>{code.value=code.value.toLowerCase();preview.textContent=code.value||'my-store'};code.addEventListener('input',update);update()}</script>
 </x-guest-layout>
