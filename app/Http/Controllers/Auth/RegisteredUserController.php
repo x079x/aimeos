@@ -135,6 +135,8 @@ class RegisteredUserController extends Controller
         ];
 
         if( config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) ) {
+            $rules['name'] = ['required', 'string', 'max:100'];
+            $rules['store_name'] = ['required', 'string', 'max:100'];
             $rules['code'] = ['required', 'string', 'min:3', 'max:50', 'unique:mshop_locale_site,code', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'not_in:default,admin,merchant,api,www,mail,shop'];
         } else {
             $rules['name'] = ['required', 'string', 'max:255'];
