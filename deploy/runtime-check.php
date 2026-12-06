@@ -32,3 +32,34 @@ foreach ($products->search($filter,['price','stock','media']) as $product) {
     $check(!$product->getStockItems('default')->isEmpty(), 'demo stock '.$product->getCode());
     $check(!$product->getRefItems('media')->isEmpty(), 'demo image '.$product->getCode());
 }
+
+if (getenv('RAILWAY_ENVIRONMENT_NAME') === 'staging') {
+    // Isolated CLI basket: never submit, store an order, reserve stock, or contact a carrier.
+    $basket = \Aimeos\Controller\Frontend::create($context,'basket');
+    $basket->setType('mawkeb-smoke-'.bin2hex(random_bytes(6)));
+    try {
+        $basket->clear();
+        $filter = $products->filter(true)->add('product.siteid','==',$locale->getSiteId())->add('product.code','==','mawkeb-demo-headphones');
+        $sample = $products->search($filter,['price','stock','attribute'])->first();
+        $check($sample !== null,'basket sample exists');
+        $basket->addProduct($sample,2);
+        $items = $basket->get()->getProducts();
+        $check(count($items) === 1,'basket contains one product line');
+        $line = reset($items);
+        $check((float)$line->getQuantity() === 2.0,'basket quantity two');
+        $check(abs((float)$line->getPrice()->getValue()*2-178.0)<0.001,'basket merchandise total 178 ILS');
+        $basket->addAddress('payment',[
+            'order.address.firstname'=>'Test','order.address.lastname'=>'Smoke',
+            'order.address.countryid'=>'PS','order.address.state'=>'NAB',
+            'order.address.city'=>'Test','order.address.address1'=>'Test',
+            'order.address.mobile'=>'0500000000','nostore'=>true,
+        ]);
+        foreach (['mawkeb-westbank'=>true,'mawkeb-jerusalem'=>false,'mawkeb-interior'=>false] as $code=>$expected) {
+            $item = $manager->create()->setType('delivery')->setProvider('Standard')->setCode($code);
+            $provider = $manager->getProvider($item,'delivery');
+            $check($provider->isAvailable($basket->get()) === $expected,'basket delivery eligibility '.$code);
+        }
+    } finally {
+        $basket->clear();
+    }
+}
