@@ -54,6 +54,16 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 - Platform admin: overview, health, stores, suspend/activate with audit log, shipments,
   audit page; admins granted via `MAWKEB_PLATFORM_ADMINS`.
 
+## Batch 4 (deployed, tested on staging and locally)
+- EasyOrders-style storefront: banner slider, category nav/tiles/pages, offers section,
+  ratings on cards, product page with countdown (real end date), quantity offers (Aimeos
+  price tiers), size/colour pickers (Aimeos config attributes stored on the order), order
+  form on the product page, verified-buyer reviews with merchant moderation and replies.
+- Merchant: categories page, product options/offers/badge/offer end, store theme (font,
+  buttons, cards, mobile columns, order-form mode, section toggles, up to 5 banners),
+  reviews page, 14-day orders chart.
+- Staging run: bag, 2-piece offer 160 + 20 delivery = 180 from the product page.
+
 ## Known risks / bugs
 - Sessions were file-based and lost on every deploy; database sessions migration added —
   staging switched to `SESSION_DRIVER=database` in the same batch.
