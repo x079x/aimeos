@@ -29,7 +29,7 @@ class MawkebStorefrontRedirect
             return redirect($base.($q !== '' ? '?q='.rawurlencode(mb_substr($q, 0, 100)) : ''), 301);
         }
         if (preg_match('#^(?!confirm|count|pin|stock|suggest|search|basket|checkout)[^/]+/\d+/(\d+)$#u', $rest, $d)) {
-            return redirect($base.'/p/'.$d[1], 301);
+            return redirect($base.'/product/'.$d[1], 301);
         }
         return $next($request);
     }

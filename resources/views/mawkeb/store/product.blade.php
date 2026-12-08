@@ -2,10 +2,16 @@
 @php
     $site = $siteItem; $code = $site->getCode();
     $brand = \App\Support\StoreBrand::from($site);
-    $zones = \App\Support\Storefront::zones();
     $images = $product['images'] ?: array_filter([$product['image']]);
     $params = ['locale' => 'ar', 'site' => $code];
     $stockClass = !$product['in_stock'] ? 'out' : ($product['stock'] !== null && $product['stock'] <= 5 ? 'low' : '');
+    $unit = (float) $product['price'];
+    $offers = [1 => $unit] + $product['tiers'];
+    $oldQty = (int) old('qty', 1);
+    $regions = \App\Support\Storefront::REGIONS;
+    $inline = $brand['order_form'] === 'inline' && $codEnabled && count($zones);
+    $rev = $product['reviews'];
+    $money = fn ($v) => \App\Support\Storefront::money((float) $v);
 @endphp
 @section('title', $product['name'])
 @section('description', \Illuminate\Support\Str::limit($product['description'], 155))
@@ -14,7 +20,7 @@
 
 @section('content')
 <div class="wrap">
-    <nav class="crumbs" aria-label="مسار التنقل"><a href="{{ route('aimeos_home', $params) }}">{{ \App\Support\StoreBrand::name($site) }}</a> / <span>{{ $product['name'] }}</span></nav>
+    <nav class="crumbs" aria-label="مسار التنقل"><a href="{{ route('aimeos_home', $params) }}">الرئيسية</a>@foreach($product['categories'] as $c) / <a href="{{ route('mawkeb.store.category', $params + ['id' => $c['id'], 'slug' => \App\Support\Storefront::slug($c['label']) ?: 'c']) }}">{{ $c['label'] }}</a>@endforeach</nav>
     @error('cart')<div class="alert" role="alert" style="margin-top:14px">{{ $message }}</div>@enderror
     <div class="pdp">
         <div class="gallery">
@@ -31,77 +37,244 @@
         </div>
 
         <div>
+            @if($product['badge'] || $product['discount'])
+                <div class="top-badges">@if($product['discount'])<span>خصم {{ $product['discount'] }}٪</span>@endif @if($product['badge'])<span>{{ $product['badge'] }}</span>@endif</div>
+            @endif
             <h1>{{ $product['name'] }}</h1>
-            <div class="price num">
-                @if($product['price'] !== null)<b>{{ \App\Support\Storefront::money($product['price']) }} ₪</b>@endif
-                @if($product['original'])<s>{{ \App\Support\Storefront::money($product['original']) }} ₪</s><span class="save">وفّر {{ \App\Support\Storefront::money($product['original'] - $product['price']) }} ₪</span>@endif
+            @if($rev['count'] && $brand['show_reviews'])<a href="#reviews">@include('mawkeb.store.partials.stars', ['rating' => $rev['avg'], 'count' => $rev['count']])</a>@endif
+            <div class="price num" style="margin-top:8px">
+                @if($product['price'] !== null)<b>{{ $money($product['price']) }} ₪</b>@endif
+                @if($product['original'])<s>{{ $money($product['original']) }} ₪</s><span class="save">وفّر {{ $money($product['original'] - $product['price']) }} ₪</span>@endif
             </div>
             <p class="stock {{ $stockClass }}">
                 @if(!$product['in_stock'])نفدت الكمية حالياً
                 @elseif($stockClass === 'low')بقي {{ $product['stock'] }} قطع فقط
                 @else متوفر وجاهز للتوصيل @endif
             </p>
+            @if($product['offer_ends'])
+                <div class="countdown" data-ends="{{ \Illuminate\Support\Carbon::parse($product['offer_ends'])->toIso8601String() }}" role="timer" aria-live="off">
+                    <span>العرض ينتهي خلال</span>
+                    <span class="t num"><i data-u="d">0<small>يوم</small></i><i data-u="h">0<small>ساعة</small></i><i data-u="m">0<small>دقيقة</small></i><i data-u="s">0<small>ثانية</small></i></span>
+                </div>
+            @endif
 
-            <form id="buy-form" method="post" action="{{ route('mawkeb.store.cart.add', $params) }}">@csrf
+            <form id="buy-form" method="post" action="{{ $inline ? route('mawkeb.store.quick', $params + ['id' => $product['id']]) : route('mawkeb.store.cart.add', $params) }}" novalidate>@csrf
                 <input type="hidden" name="product" value="{{ $product['id'] }}">
-                <div class="buy">
+                <input type="hidden" name="token" value="{{ $token }}">
+
+                @if(count($offers) > 1)
+                    <div class="offers" role="radiogroup" aria-label="العروض">
+                        @foreach($offers as $qty => $total)
+                            @php($full = $unit * $qty)
+                            <label class="offer">
+                                <input type="radio" name="offer" value="{{ $qty }}" data-qty="{{ $qty }}" data-total="{{ $total * ($qty === 1 ? 1 : 1) }}" @checked($oldQty === $qty || ($qty === 1 && !isset($offers[$oldQty])))>
+                                <span>
+                                    <span><b>{{ $qty === 1 ? 'قطعة واحدة' : ($qty === 2 ? 'قطعتين' : $qty.' قطع') }}</b>@if($qty > 1 && $full > $total)<small>وفّر {{ $money($full - $total) }} ₪</small>@endif</span>
+                                    <span class="p num">{{ $money($total) }} ₪@if($qty > 1 && $full > $total)<s>{{ $money($full) }} ₪</s>@endif</span>
+                                </span>
+                                @if($qty > 1 && $loop->index === 1)<span class="ribbon">الأكثر طلباً</span>@endif
+                            </label>
+                        @endforeach
+                    </div>
+                @endif
+
+                @foreach(['size' => 'المقاس', 'color' => 'اللون'] as $type => $label)
+                    @if(count($product['options'][$type]))
+                        <div class="opt-group">
+                            <b id="lbl-{{ $type }}">{{ $label }}</b>
+                            <div class="opts" role="radiogroup" aria-labelledby="lbl-{{ $type }}">
+                                @foreach($product['options'][$type] as $o)
+                                    <label class="opt"><input type="radio" name="{{ $type }}" value="{{ $o['id'] }}" required @checked(old($type) === $o['id'] || (count($product['options'][$type]) === 1))><span>@if($o['hex'])<i style="background:{{ $o['hex'] }}"></i>@endif{{ $o['label'] }}</span></label>
+                                @endforeach
+                            </div>
+                            @error($type)<div class="err" style="color:var(--bad);font-weight:700;font-size:14px;margin-top:6px">{{ $message }}</div>@enderror
+                        </div>
+                    @endif
+                @endforeach
+
+                <div class="buy" style="margin-top:18px">
                     <div class="qty" data-qty>
                         <button type="button" data-step="1" aria-label="زيادة الكمية">+</button>
-                        <input type="number" name="qty" value="1" min="1" max="{{ min(50, $product['stock'] ?? 50) ?: 1 }}" inputmode="numeric" aria-label="الكمية">
+                        <input type="number" name="qty" id="qty" value="{{ $oldQty }}" min="1" max="{{ min(50, $product['stock'] ?? 50) ?: 1 }}" inputmode="numeric" aria-label="الكمية">
                         <button type="button" data-step="-1" aria-label="إنقاص الكمية">−</button>
                     </div>
-                    <button class="btn" type="submit" name="buy" value="1" @disabled(!$product['in_stock'])>اطلب الآن</button>
-                    <button class="btn line" type="submit" @disabled(!$product['in_stock'])>@include('mawkeb.partials.icon', ['name' => 'bag'])أضف إلى السلة</button>
+                    @unless($inline)
+                        <button class="btn" type="submit" name="buy" value="1" @disabled(!$product['in_stock'])>اطلب الآن</button>
+                        <button class="btn line" type="submit" @disabled(!$product['in_stock'])>@include('mawkeb.partials.icon', ['name' => 'bag'])أضف إلى السلة</button>
+                    @endunless
                 </div>
-            </form>
 
-            <ul class="perks">
-                <li>@include('mawkeb.partials.icon', ['name' => 'cash'])<span><b>الدفع عند الاستلام</b><span>لا تدفع شيئاً قبل أن يصلك الطلب.</span></span></li>
-                <li>@include('mawkeb.partials.icon', ['name' => 'truck'])<span><b>التوصيل مع موكب</b>
-                    <span>@forelse($zones as $z){{ $z['label'] }}: {{ $z['fee'] > 0 ? \App\Support\Storefront::money($z['fee']).' ₪' : 'مجاناً' }}@if(!$loop->last)، @endif @empty التوصيل غير مفعّل حالياً @endforelse</span></span></li>
-                @if($brand['whatsapp'])<li>@include('mawkeb.partials.icon', ['name' => 'chat'])<span><b>عندك سؤال عن المنتج؟</b><a href="{{ \App\Support\StoreBrand::whatsappLink($brand['whatsapp'], 'مرحباً، أريد الاستفسار عن: '.$product['name']) }}" target="_blank" rel="noopener" style="color:var(--brand-dark);font-weight:700">اسألنا على واتساب</a></span></li>@endif
-            </ul>
+                @if($inline && $product['in_stock'])
+                    <section class="order-box" id="order" aria-labelledby="order-title">
+                        <h2 id="order-title">اطلب الآن، والدفع عند الاستلام</h2>
+                        <p class="sub">اكتب بياناتك وسنتواصل معك لتأكيد الطلب.</p>
+                        @if($errors->has('checkout'))<div class="alert" role="alert">{{ $errors->first('checkout') }}</div>@endif
+                        <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+                        <div class="field @error('name') has-err @enderror"><label for="name">الاسم الكامل</label><input id="name" name="name" autocomplete="name" required maxlength="80" value="{{ old('name') }}">@error('name')<div class="err">{{ $message }}</div>@enderror</div>
+                        <div class="field @error('phone') has-err @enderror"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="20" value="{{ old('phone') }}">@error('phone')<div class="err">{{ $message }}</div>@enderror</div>
+                        <div class="field @error('region') has-err @enderror">
+                            <label for="region">المنطقة / المحافظة</label>
+                            <select id="region" name="region" required>
+                                <option value="">اختر منطقتك</option>
+                                @foreach($regions as $zoneCode => $zone)
+                                    @php($available = isset($zones[$zoneCode]))
+                                    <optgroup label="{{ $zone['label'] }}{{ $available ? '' : ' (التوصيل غير متاح)' }}">
+                                        @foreach($zone['states'] as $value => $label)<option value="{{ $value }}" data-fee="{{ $available ? $zones[$zoneCode]['fee'] : '' }}" @disabled(!$available) @selected(old('region') === $value)>{{ $label }}</option>@endforeach
+                                    </optgroup>
+                                @endforeach
+                            </select>
+                            @error('region')<div class="err">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="row2">
+                            <div class="field @error('city') has-err @enderror"><label for="city">المدينة / البلدة</label><input id="city" name="city" autocomplete="address-level2" required maxlength="60" value="{{ old('city') }}">@error('city')<div class="err">{{ $message }}</div>@enderror</div>
+                            <div class="field @error('address') has-err @enderror"><label for="address">العنوان بالتفصيل</label><input id="address" name="address" autocomplete="street-address" required maxlength="160" placeholder="الحي، الشارع، أقرب معلم" value="{{ old('address') }}">@error('address')<div class="err">{{ $message }}</div>@enderror</div>
+                        </div>
+                        <div class="field"><label for="notes">ملاحظات <span class="muted">(اختياري)</span></label><input id="notes" name="notes" maxlength="500" value="{{ old('notes') }}"></div>
+                        <div class="sum">
+                            <div class="sum-row"><span>المنتج</span><b class="num" id="sum-items">{{ $money($unit) }} ₪</b></div>
+                            <div class="sum-row"><span>التوصيل</span><b class="num" id="sum-fee">اختر المنطقة</b></div>
+                            <div class="sum-row total"><span>المجموع عند الاستلام</span><span class="num" id="sum-total">{{ $money($unit) }} ₪</span></div>
+                        </div>
+                        <button class="btn" type="submit" id="order-submit">تأكيد الطلب</button>
+                        <p class="or"><button type="submit" form="cart-form">أو أضف إلى السلة وتابع التسوق</button></p>
+                        @if($brand['show_trust'])
+                            <div class="trust-row">
+                                <div>@include('mawkeb.partials.icon', ['name' => 'cash'])الدفع عند الاستلام</div>
+                                <div>@include('mawkeb.partials.icon', ['name' => 'truck'])توصيل مع موكب</div>
+                                <div>@include('mawkeb.partials.icon', ['name' => 'return']){{ $brand['return_policy'] ? 'استبدال حسب السياسة' : 'تواصل مباشر' }}</div>
+                            </div>
+                        @endif
+                    </section>
+                @endif
+            </form>
+            @if($inline)
+                <form id="cart-form" method="post" action="{{ route('mawkeb.store.cart.add', $params) }}" hidden>@csrf<input type="hidden" name="product" value="{{ $product['id'] }}"></form>
+            @endif
 
             @if($product['description'])
                 <div class="desc"><h2>تفاصيل المنتج</h2>{{ $product['description'] }}</div>
             @endif
             @if($brand['shipping_policy'])<details class="info"><summary>التوصيل</summary><p>{{ $brand['shipping_policy'] }}</p></details>@endif
             @if($brand['return_policy'])<details class="info"><summary>الاستبدال والاسترجاع</summary><p>{{ $brand['return_policy'] }}</p></details>@endif
+            @if($brand['whatsapp'])<p style="margin-top:16px"><a class="btn wa" style="width:100%" href="{{ \App\Support\StoreBrand::whatsappLink($brand['whatsapp'], 'مرحباً، أريد الاستفسار عن: '.$product['name']) }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'whatsapp'])اسألنا على واتساب</a></p>@endif
         </div>
     </div>
 </div>
 
+@if($brand['show_reviews'])
+<section class="reviews" id="reviews">
+    <div class="wrap">
+        <div class="row-head"><h2>آراء الزبائن</h2></div>
+        @if($rev['count'])
+            <div class="rev-summary"><span class="big num">{{ $rev['avg'] }}</span><div>@include('mawkeb.store.partials.stars', ['rating' => $rev['avg'], 'count' => null])<div class="muted">{{ $rev['count'] }} تقييم من زبائن اشتروا المنتج</div></div></div>
+            <div class="rev-list">
+                @foreach($rev['items'] as $r)
+                    <article class="rev">
+                        <div style="display:flex;justify-content:space-between;gap:10px"><b>{{ $r->name }}</b>@include('mawkeb.store.partials.stars', ['rating' => $r->rating, 'count' => null])</div>
+                        @if($r->comment)<p>{{ $r->comment }}</p>@endif
+                        @if($r->response)<div class="reply"><b>رد المتجر:</b> {{ $r->response }}</div>@endif
+                    </article>
+                @endforeach
+            </div>
+        @else
+            <p class="muted">لا توجد تقييمات بعد. التقييمات هنا من زبائن طلبوا المنتج فعلاً.</p>
+        @endif
+        @if(session('review_sent'))<div class="ok-note" role="status" style="margin-top:16px">شكراً لك! سيظهر تقييمك بعد مراجعة المتجر.</div>@endif
+        <details class="rev-form" @if($errors->review->any()) open @endif>
+            <summary>اشتريت هذا المنتج؟ أضف تقييمك</summary>
+            <form method="post" action="{{ route('mawkeb.store.review', $params + ['id' => $product['id']]) }}" style="margin-top:14px">@csrf
+                @if($errors->review->any())<div class="alert" role="alert">{{ $errors->review->first() }}</div>@endif
+                <div class="field"><span class="label" style="display:block;font-weight:700;margin-bottom:6px">تقييمك</span>
+                    <div class="star-input">@for($s = 5; $s >= 1; $s--)<input type="radio" id="rs{{ $s }}" name="rating" value="{{ $s }}" @checked((int) old('rating') === $s)><label for="rs{{ $s }}" title="{{ $s }} نجوم">★</label>@endfor</div>
+                </div>
+                <div class="row2">
+                    <div class="field"><label for="rv-order">رقم الطلب</label><input id="rv-order" name="order" inputmode="numeric" value="{{ old('order') }}" required></div>
+                    <div class="field"><label for="rv-phone">رقم الهاتف المستخدم في الطلب</label><input id="rv-phone" name="phone" type="tel" dir="ltr" style="text-align:right" value="{{ old('phone') }}" required></div>
+                </div>
+                <div class="field"><label for="rv-name">الاسم الظاهر</label><input id="rv-name" name="review_name" maxlength="60" value="{{ old('review_name') }}" required></div>
+                <div class="field"><label for="rv-comment">رأيك <span class="muted">(اختياري)</span></label><textarea id="rv-comment" name="comment" maxlength="600">{{ old('comment') }}</textarea></div>
+                <button class="btn dark" type="submit">إرسال التقييم</button>
+            </form>
+        </details>
+    </div>
+</section>
+@endif
+
 @if(count($related))
     <section class="section" style="border-top:1px solid var(--line)">
         <div class="wrap">
-            <div class="section-head"><h2>قد يعجبك أيضاً</h2></div>
-            <div class="grid">@foreach(array_slice($related, 0, 4) as $p)@include('mawkeb.store.partials.card')@endforeach</div>
+            <div class="row-head"><h2>قد يعجبك أيضاً</h2></div>
+            <div class="grid">@foreach($related as $p)@include('mawkeb.store.partials.card')@endforeach</div>
         </div>
     </section>
 @endif
 
 <div class="buybar">
-    <button class="btn" type="submit" form="buy-form" name="buy" value="1" @disabled(!$product['in_stock'])>{{ $product['in_stock'] ? 'اطلب الآن' : 'غير متوفر' }}@if($product['in_stock'] && $product['price'] !== null) ({{ \App\Support\Storefront::money($product['price']) }} ₪)@endif</button>
+    @if($inline && $product['in_stock'])
+        <a class="btn" href="#order" id="buybar-cta">اطلب الآن، الدفع عند الاستلام</a>
+    @else
+        <button class="btn" type="submit" form="buy-form" name="buy" value="1" @disabled(!$product['in_stock'])>{{ $product['in_stock'] ? 'اطلب الآن' : 'غير متوفر' }}</button>
+    @endif
 </div>
 @endsection
 
 @push('scripts')
 <script>
-document.querySelectorAll('.thumbs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-        document.getElementById('pdp-main').src = b.dataset.src;
-        document.querySelectorAll('.thumbs button').forEach(function (x) { x.removeAttribute('aria-current'); });
-        b.setAttribute('aria-current', 'true');
-    });
-});
-document.querySelectorAll('[data-qty]').forEach(function (box) {
-    var input = box.querySelector('input');
-    box.querySelectorAll('[data-step]').forEach(function (b) {
+(function () {
+    document.querySelectorAll('.thumbs button').forEach(function (b) {
         b.addEventListener('click', function () {
-            var v = (parseInt(input.value, 10) || 1) + parseInt(b.dataset.step, 10);
-            input.value = Math.max(1, Math.min(parseInt(input.max, 10) || 50, v));
+            document.getElementById('pdp-main').src = b.dataset.src;
+            document.querySelectorAll('.thumbs button').forEach(function (x) { x.removeAttribute('aria-current'); });
+            b.setAttribute('aria-current', 'true');
         });
     });
-});
+    var unit = {{ json_encode($unit) }}, offers = {!! json_encode($offers) !!};
+    var qty = document.getElementById('qty');
+    var fmt = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', {maximumFractionDigits: 2}) + ' ₪'; };
+    function itemsTotal(q) {
+        // Same rule as Aimeos: the largest tier whose quantity is <= q sets the unit price.
+        var best = unit; Object.keys(offers).map(Number).sort(function (a, b) { return a - b; }).forEach(function (t) { if (t <= q) best = offers[t] / t; });
+        return best * q;
+    }
+    function update() {
+        var q = Math.max(1, parseInt(qty.value, 10) || 1), items = itemsTotal(q);
+        document.querySelectorAll('input[name=offer]').forEach(function (r) { r.checked = +r.dataset.qty === q; });
+        var si = document.getElementById('sum-items'); if (!si) return;
+        si.textContent = fmt(items);
+        var sel = document.getElementById('region'), opt = sel && sel.options[sel.selectedIndex], fee = opt && opt.value ? (parseFloat(opt.dataset.fee) || 0) : null;
+        document.getElementById('sum-fee').textContent = fee === null ? 'اختر المنطقة' : (fee > 0 ? fmt(fee) : 'مجاناً');
+        document.getElementById('sum-total').textContent = fmt(items + (fee || 0));
+    }
+    document.querySelectorAll('input[name=offer]').forEach(function (r) { r.addEventListener('change', function () { qty.value = r.dataset.qty; update(); }); });
+    document.querySelectorAll('[data-qty] [data-step]').forEach(function (b) {
+        b.addEventListener('click', function () { qty.value = Math.max(1, Math.min(parseInt(qty.max, 10) || 50, (parseInt(qty.value, 10) || 1) + parseInt(b.dataset.step, 10))); update(); });
+    });
+    qty.addEventListener('input', update);
+    var region = document.getElementById('region'); if (region) region.addEventListener('change', update);
+    update();
+    // copy chosen options into the secondary "add to cart" form
+    var cart = document.getElementById('cart-form');
+    if (cart) cart.addEventListener('submit', function () {
+        ['size', 'color'].forEach(function (n) { var c = document.querySelector('input[name=' + n + ']:checked'); if (c) { var h = document.createElement('input'); h.type = 'hidden'; h.name = n; h.value = c.value; cart.appendChild(h); } });
+        var h = document.createElement('input'); h.type = 'hidden'; h.name = 'qty'; h.value = qty.value; cart.appendChild(h);
+    });
+    var form = document.getElementById('buy-form'), submit = document.getElementById('order-submit');
+    if (form && submit) form.addEventListener('submit', function (e) {
+        if (e.submitter && e.submitter.form !== form) return;
+        if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
+        submit.disabled = true; submit.textContent = 'جاري تأكيد طلبك…';
+    });
+    var cd = document.querySelector('.countdown');
+    if (cd) {
+        var end = new Date(cd.dataset.ends).getTime();
+        var tick = function () {
+            var s = Math.max(0, Math.floor((end - Date.now()) / 1000));
+            if (s === 0) { cd.hidden = true; return; }
+            var u = {d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60};
+            Object.keys(u).forEach(function (k) { var el = cd.querySelector('[data-u=' + k + ']'); el.firstChild.nodeValue = String(u[k]).padStart(2, '0'); });
+        };
+        tick(); setInterval(tick, 1000);
+    }
+})();
 </script>
 @endpush

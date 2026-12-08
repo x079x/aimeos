@@ -58,7 +58,7 @@
                 <tbody>
                 @forelse($products as $item)
                     <tr>
-                        <td><b>{{ $item->name }}</b><span class="sku">{{ $item->prodcode }}</span></td>
+                        <td><b>{{ $item->name }}</b>@if(!empty($item->options))<span class="badge info" style="margin:4px 0">{{ implode('، ', $item->options) }}</span>@endif<span class="sku">{{ $item->prodcode }}</span></td>
                         <td class="num">× {{ rtrim(rtrim(number_format((float) $item->quantity, 2, '.', ''), '0'), '.') }}</td>
                         <td class="end num">{{ $item->price !== null ? number_format((float) $item->price * (float) $item->quantity, 2) : '—' }} ₪</td>
                     </tr>

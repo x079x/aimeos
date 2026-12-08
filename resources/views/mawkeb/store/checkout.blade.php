@@ -31,7 +31,7 @@
                         <li class="line">
                             @if($line['image'])<img src="{{ $line['image'] }}" alt="">@else<span class="ph"></span>@endif
                             <div>
-                                <b>{{ $line['name'] }}</b>
+                                <b>{{ $line['name'] }}</b>@if(!empty($line['options']))<span class="opts-txt">{{ implode('، ', $line['options']) }}</span>@endif
                                 <span class="muted num" style="font-size:14px">{{ \App\Support\Storefront::money($line['unit']) }} ₪ للقطعة</span>
                                 <form method="post" action="{{ route('mawkeb.store.cart.update', $params) }}" class="qty" data-autosubmit>@csrf
                                     <input type="hidden" name="pos" value="{{ $line['pos'] }}">

@@ -166,7 +166,22 @@ class MawkebMerchantController extends Controller
             'banner' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:3072', 'dimensions:min_width=800,max_width=4000,max_height=4000'],
             'remove_logo' => ['nullable', 'in:1'],
             'remove_banner' => ['nullable', 'in:1'],
+            'font' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\StoreBrand::FONTS))],
+            'buttons' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\StoreBrand::BUTTONS))],
+            'cards' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\StoreBrand::CARDS))],
+            'mobile_cols' => ['required', 'in:1,2'],
+            'order_form' => ['required', 'in:inline,checkout'],
+            'show_trust' => ['nullable', 'in:1'], 'show_reviews' => ['nullable', 'in:1'], 'show_categories' => ['nullable', 'in:1'],
+            'slides' => ['nullable', 'array', 'max:5'],
+            'slides.*.title' => ['nullable', 'string', 'max:80'],
+            'slides.*.subtitle' => ['nullable', 'string', 'max:140'],
+            'slides.*.link' => ['nullable', 'string', 'max:300', 'regex:#^(https://|/)#'],
+            'slides.*.remove' => ['nullable', 'in:1'],
+            'slide_images' => ['nullable', 'array', 'max:5'],
+            'slide_images.*' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:3072', 'dimensions:min_width=800,max_width=4000,max_height=4000'],
         ], [
+            'slides.*.link.regex' => 'رابط الشريحة يجب أن يبدأ بـ https:// أو /',
+            'slide_images.*.dimensions' => 'صورة الشريحة يجب أن يكون عرضها 800 بكسل على الأقل.',
             'banner.dimensions' => 'صورة الغلاف يجب أن يكون عرضها 800 بكسل على الأقل.',
             'whatsapp.regex' => 'رقم واتساب غير صحيح.', 'phone.regex' => 'رقم الهاتف غير صحيح.',
         ]);
@@ -199,6 +214,20 @@ class MawkebMerchantController extends Controller
             $fs->write($path, file_get_contents($file->getRealPath()));
             return $path;
         };
+        foreach (['font', 'buttons', 'cards', 'order_form'] as $key) { $brand[$key] = $data[$key]; }
+        $brand['mobile_cols'] = (int) $data['mobile_cols'];
+        foreach (['show_trust', 'show_reviews', 'show_categories'] as $key) { $brand[$key] = !empty($data[$key]); }
+        $existingSlides = array_values((array) ($brand['slides'] ?? []));
+        $slides = [];
+        for ($i = 0; $i < 5; $i++) {
+            $row = $data['slides'][$i] ?? [];
+            $image = $existingSlides[$i]['image'] ?? '';
+            if ($file = $request->file('slide_images.'.$i)) { $image = $store($file, 'slide'); }
+            if (!empty($row['remove']) || $image === '') { continue; }
+            $slides[] = ['image' => $image, 'title' => trim(strip_tags((string) ($row['title'] ?? ''))),
+                'subtitle' => trim(strip_tags((string) ($row['subtitle'] ?? ''))), 'link' => trim((string) ($row['link'] ?? ''))];
+        }
+        $brand['slides'] = $slides;
         if (!empty($data['remove_banner'])) { $brand['banner'] = ''; }
         if ($request->file('banner')) { $brand['banner'] = $store($request->file('banner'), 'banner'); }
         if (!empty($data['remove_logo'])) { $item->setLogos([])->setIcon(''); }
@@ -286,8 +315,8 @@ class MawkebMerchantController extends Controller
 
     private function categories(object $site)
     {
-        return DB::table('mshop_catalog')->where('siteid', $site->siteid)
-            ->where('status', 1)->orderBy('nleft')->get(['id', 'label']);
+        return DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('level', '>', 0)
+            ->orderBy('nleft')->get(['id', 'label', 'status']);
     }
 
     private function saveProduct(Request $request, $manager, $item, object $site)
@@ -310,25 +339,46 @@ class MawkebMerchantController extends Controller
                 $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1)->setPosition($position++);
                 $item->addListItem('media', $link, $media);
             }
-            if ($categoryId = $request->input('category')) {
-                $catalog = \Aimeos\MShop::create($context, 'catalog');
-                $category = $catalog->get((string) $categoryId);
-                abort_unless($category->getSiteId() === (string) $site->siteid, 403);
-                if (!$item->getListItem('catalog', 'default', (string) $categoryId, false)) {
-                    $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
-                    $item->addListItem('catalog', $link, $category);
+            // Categories: the store's root category is always linked so products are listed on
+            // the home page; chosen sub-categories are synced exactly.
+            $catalog = \Aimeos\MShop::create($context, 'catalog');
+            $root = DB::table('mshop_catalog')->where('siteid', $site->siteid)->orderBy('nleft')->value('id');
+            if ($request->has('categories_form')) {
+                $wanted = array_map('strval', array_filter((array) $request->input('categories', [])));
+                if ($root) { $wanted[] = (string) $root; }
+                $wanted = array_unique($wanted);
+                foreach ($item->getListItems('catalog', 'default', null, false) as $list) {
+                    if ($list->getSiteId() === (string) $site->siteid && !in_array((string) $list->getRefId(), $wanted, true)) {
+                        $item->deleteListItem('catalog', $list);
+                    }
                 }
+                foreach ($wanted as $catId) {
+                    if (!$item->getListItem('catalog', 'default', $catId, false)) {
+                        $category = $catalog->get($catId);
+                        abort_unless($category->getSiteId() === (string) $site->siteid, 403);
+                        $item->addListItem('catalog', \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1), $category);
+                    }
+                }
+            } elseif ($root && $item->getListItems('catalog', 'default', null, false)->isEmpty()) {
+                $item->addListItem('catalog', \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1), $catalog->get((string) $root));
             }
-            if (!$request->input('category') && $item->getListItems('catalog', 'default', null, false)->isEmpty()) {
-                // Products only appear in the storefront when linked to a category:
-                // fall back to the store's root category so a published product is visible.
-                $root = DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('status', 1)->orderBy('nleft')->value('id');
-                if ($root) {
-                    $category = \Aimeos\MShop::create($context, 'catalog')->get((string) $root);
-                    abort_unless($category->getSiteId() === (string) $site->siteid, 403);
-                    $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
-                    $item->addListItem('catalog', $link, $category);
+            if ($request->has('options_form')) {
+                \App\Support\ProductOptions::sync($context, $item, (string) $site->siteid, [
+                    'size' => \App\Support\ProductOptions::parseList($request->input('sizes')),
+                    'color' => \App\Support\ProductOptions::parseList($request->input('colors')),
+                ]);
+                $tiers = [];
+                foreach ((array) $request->input('tiers', []) as $tier) {
+                    $qty = (int) ($tier['qty'] ?? 0); $total = $tier['total'] ?? null;
+                    if ($qty >= 2 && $qty <= 20 && is_numeric($total) && (float) $total > 0) { $tiers[$qty] = round((float) $total, 2); }
                 }
+                \App\Support\ProductOptions::syncTiers($context, $item, (string) $site->siteid, array_slice($tiers, 0, 4, true));
+                $config = $item->getConfig();
+                $config['mawkeb'] = array_merge((array) ($config['mawkeb'] ?? []), [
+                    'offer_ends' => $request->filled('offer_ends') ? \Illuminate\Support\Carbon::parse($request->input('offer_ends'))->format('Y-m-d H:i:s') : null,
+                    'badge' => mb_substr(trim(strip_tags((string) $request->input('badge'))), 0, 24),
+                ]);
+                $item->setConfig($config);
             }
             $item = $manager->save($item);
             $manager->commit();
@@ -338,6 +388,97 @@ class MawkebMerchantController extends Controller
         }
         // Storefront HTML is cached by Aimeos; drop entries showing this store's catalog.
         $context->cache()->deleteByTags(['product', 'product-'.$item->getId(), 'catalog']);
+    }
+
+    public function reviewsIndex(Request $request)
+    {
+        $site = $this->site($request);
+        $status = $request->query('status') === 'published' ? 1 : 0;
+        $rows = DB::table('mshop_review as r')->where('r.siteid', $site->siteid)->where('r.domain', 'product')
+            ->leftJoin('mshop_product as p', fn ($j) => $j->on(DB::raw('CAST(p.id AS VARCHAR(36))'), '=', 'r.refid')->on('p.siteid', '=', 'r.siteid'))
+            ->where('r.status', $status)
+            ->orderByDesc('r.id')->paginate(25, ['r.id', 'r.name', 'r.rating', 'r.comment', 'r.response', 'r.status', 'r.ctime', 'r.customerid', 'p.label as product', 'p.id as product_id'])->withQueryString();
+        $counts = DB::table('mshop_review')->where('siteid', $site->siteid)->where('domain', 'product')->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
+        return view('mawkeb.reviews', ['site' => $site, 'rows' => $rows, 'counts' => $counts, 'status' => $status, 'active' => 'products']);
+    }
+
+    public function reviewsUpdate(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['action' => ['required', 'in:publish,hide,delete,reply'], 'response' => ['nullable', 'string', 'max:500']]);
+        abort_unless(DB::table('mshop_review')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'review');
+        if ($data['action'] === 'delete') {
+            $manager->delete($id);
+            return back()->with('success', 'تم حذف التقييم.');
+        }
+        $item = $manager->get($id);
+        abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+        if ($data['action'] === 'reply') {
+            $item->setResponse(trim(strip_tags((string) ($data['response'] ?? ''))));
+        } else {
+            $item->setStatus($data['action'] === 'publish' ? 1 : 0);
+        }
+        $manager->save($item);
+        return back()->with('success', ['publish' => 'تم نشر التقييم.', 'hide' => 'تم إخفاء التقييم.', 'reply' => 'تم حفظ الرد.'][$data['action']]);
+    }
+
+    public function categoriesIndex(Request $request)
+    {
+        $site = $this->site($request);
+        $rows = DB::table('mshop_catalog as c')->where('c.siteid', $site->siteid)->where('c.level', '>', 0)
+            ->select('c.id', 'c.label', 'c.status')
+            ->selectSub(DB::table('mshop_product_list as l')->selectRaw('count(*)')->where('l.domain', 'catalog')
+                ->whereColumn('l.siteid', 'c.siteid')->whereRaw('l.refid = CAST(c.id AS VARCHAR(36))'), 'products')
+            ->orderBy('c.nleft')->get();
+        return view('mawkeb.categories', ['site' => $site, 'rows' => $rows, 'active' => 'products']);
+    }
+
+    public function categoriesStore(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['label' => ['required', 'string', 'max:60']], ['label.required' => 'اكتب اسم القسم.']);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'catalog');
+        $root = DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('level', 0)->value('id');
+        abort_unless($root, 409);
+        abort_if(DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('level', '>', 0)->count() >= 50, 422, 'Too many categories');
+        $code = 'cat-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(8));
+        $manager->insert($manager->create()->setCode($code)->setLabel(strip_tags($data['label']))->setStatus(1), (string) $root);
+        $context->cache()->deleteByTags(['catalog']);
+        return back()->with('success', 'تمت إضافة القسم.');
+    }
+
+    public function categoriesUpdate(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['label' => ['required', 'string', 'max:60'], 'status' => ['required', 'in:0,1']]);
+        abort_unless(DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('level', '>', 0)->where('id', $id)->exists(), 404);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'catalog');
+        $item = $manager->get($id);
+        abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+        $manager->save($item->setLabel(strip_tags($data['label']))->setStatus((int) $data['status']));
+        $context->cache()->deleteByTags(['catalog']);
+        return back()->with('success', 'تم حفظ القسم.');
+    }
+
+    public function categoriesDestroy(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        abort_unless(DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('level', '>', 0)->where('id', $id)->exists(), 404);
+        if (DB::table('mshop_product_list')->where('siteid', $site->siteid)->where('domain', 'catalog')->where('refid', (string) $id)->exists()) {
+            return back()->withErrors(['category' => 'انقل منتجات هذا القسم أولاً، ثم احذفه.']);
+        }
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        \Aimeos\MShop::create($context, 'catalog')->delete($id);
+        $context->cache()->deleteByTags(['catalog']);
+        return back()->with('success', 'تم حذف القسم.');
     }
 
     public function bulkProducts(Request $request)
@@ -436,7 +577,15 @@ class MawkebMerchantController extends Controller
             'images.*' => ['image','mimes:jpeg,png,webp','max:4096','dimensions:max_width=5000,max_height=5000'],
             'remove_media' => ['nullable','array'],
             'remove_media.*' => ['integer'],
-            'category' => ['nullable','integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)->where('status',1)],
+            'categories' => ['nullable','array','max:20'],
+            'categories.*' => ['integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)],
+            'sizes' => ['nullable','string','max:400'],
+            'colors' => ['nullable','string','max:400'],
+            'tiers' => ['nullable','array','max:4'],
+            'tiers.*.qty' => ['nullable','integer','min:2','max:20'],
+            'tiers.*.total' => ['nullable','numeric','min:0.01','max:999999'],
+            'offer_ends' => ['nullable','date','after:now'],
+            'badge' => ['nullable','string','max:24'],
             'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
         $context = app('aimeos.context')->get(false);
@@ -481,9 +630,15 @@ class MawkebMerchantController extends Controller
                 $gallery[$listId] = \App\Support\StoreBrand::mediaUrl($path);
             }
         }
-        $currentCategory = $item->getListItems('catalog', 'default', null, false)->first()?->getRefId();
+        $currentCategories = $item->getListItems('catalog', 'default', null, false)->map(fn ($l) => (string) $l->getRefId())->values()->all();
+        $optItem = \Aimeos\MShop::create($context,'product')->get($id,['attribute','price']);
+        $options = \App\Support\ProductOptions::current($optItem);
+        $tiers = \App\Support\ProductOptions::tiers($optItem, (string) $site->siteid);
+        $mk = (array) ($optItem->getConfig()['mawkeb'] ?? []);
+        $offerEnds = $mk['offer_ends'] ?? null;
+        $badge = $mk['badge'] ?? '';
         $active = 'products';
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategory','active'));
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -500,14 +655,22 @@ class MawkebMerchantController extends Controller
             'images.*' => ['image','mimes:jpeg,png,webp','max:4096','dimensions:max_width=5000,max_height=5000'],
             'remove_media' => ['nullable','array'],
             'remove_media.*' => ['integer'],
-            'category' => ['nullable','integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)->where('status',1)],
+            'categories' => ['nullable','array','max:20'],
+            'categories.*' => ['integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)],
+            'sizes' => ['nullable','string','max:400'],
+            'colors' => ['nullable','string','max:400'],
+            'tiers' => ['nullable','array','max:4'],
+            'tiers.*.qty' => ['nullable','integer','min:2','max:20'],
+            'tiers.*.total' => ['nullable','numeric','min:0.01','max:999999'],
+            'offer_ends' => ['nullable','date','after:now'],
+            'badge' => ['nullable','string','max:24'],
             'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'index');
-        $item = $manager->get($id, ['price','stock','text','catalog','media']);
+        $item = $manager->get($id, ['price','stock','text','catalog','media','attribute']);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
@@ -542,7 +705,9 @@ class MawkebMerchantController extends Controller
         $site = $this->site($request);
         $order = DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->first();
         abort_unless($order, 404);
-        $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get(['name','prodcode','quantity','price','currencyid']);
+        $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get(['id','name','prodcode','quantity','price','currencyid']);
+        $attrs = DB::table('mshop_order_product_attr')->where('siteid',$site->siteid)->whereIn('parentid',$products->pluck('id'))->where('type','config')->get(['parentid','code','name'])->groupBy('parentid');
+        foreach ($products as $line) { $line->options = ($attrs[$line->id] ?? collect())->map(fn ($a) => (['size' => 'المقاس', 'color' => 'اللون'][$a->code] ?? $a->code).': '.$a->name)->all(); }
         $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','firstname','lastname','mobile','telephone','city','state','countryid','address1','address2','address3']);
         $services = DB::table('mshop_order_service')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','code','name']);
         $codAmount = null;
@@ -717,7 +882,10 @@ class MawkebMerchantController extends Controller
                     $addr = DB::table('mshop_order_address')->where('siteid', $siteId)->where('parentid', $order->id)
                         ->orderByRaw("case when type = 'delivery' then 0 else 1 end")->first();
                     $items = DB::table('mshop_order_product')->where('siteid', $siteId)->where('parentid', $order->id)->orderBy('pos')
-                        ->get(['name', 'quantity'])->map(fn ($p) => $p->name.' × '.rtrim(rtrim(number_format((float) $p->quantity, 2, '.', ''), '0'), '.'))->implode('، ');
+                        ->get(['id', 'name', 'quantity'])->map(function ($p) use ($siteId) {
+                            $opts = DB::table('mshop_order_product_attr')->where('siteid', $siteId)->where('parentid', $p->id)->where('type', 'config')->pluck('name')->implode('/');
+                            return $p->name.($opts !== '' ? ' ('.$opts.')' : '').' × '.rtrim(rtrim(number_format((float) $p->quantity, 2, '.', ''), '0'), '.');
+                        })->implode('، ');
                     $zone = $addr ? (\App\Support\Storefront::REGIONS[\App\Support\DeliveryRegion::code($addr->countryid, $addr->state) ?? '']['label'] ?? $addr->state) : '';
                     fputcsv($out, array_map($safe, [
                         $order->id, $order->ctime,

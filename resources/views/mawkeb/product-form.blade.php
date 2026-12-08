@@ -71,6 +71,53 @@
                 </div>
             </div>
         </section>
+
+        <section class="panel">
+            <input type="hidden" name="options_form" value="1">
+            <h2>المقاسات والألوان</h2>
+            <p class="sub">يختار الزبون منها عند الطلب، وتظهر لك في تفاصيل الطلب.</p>
+            @php($opt = $options ?? ['size' => [], 'color' => []])
+            <div class="field">
+                <label for="sizes">المقاسات <span class="muted">(اختياري)</span></label>
+                <input id="sizes" name="sizes" maxlength="400" value="{{ old('sizes', implode('، ', $opt['size'])) }}" placeholder="مثال: S، M، L، XL أو 38، 39، 40">
+                <p class="help">افصل بينها بفاصلة.</p>
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label for="colors">الألوان <span class="muted">(اختياري)</span></label>
+                <input id="colors" name="colors" maxlength="400" value="{{ old('colors', implode('، ', $opt['color'])) }}" placeholder="مثال: أسود، أبيض، كحلي">
+                <div class="chips" style="margin-top:8px">
+                    @foreach(array_slice(\App\Support\ProductOptions::COLORS, 0, 12, true) as $name => $hex)
+                        <button type="button" class="chip add-color" data-color="{{ $name }}"><i style="background:{{ $hex }}"></i>{{ $name }}</button>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>عروض الكمية والعرض المحدود</h2>
+            <p class="sub">مثال: قطعتين بـ 150 ₪ بدل 178. يظهر للزبون كخيارات جاهزة ويُحسب تلقائياً.</p>
+            @php($tierRows = old('tiers') ?: collect($tiers ?? [])->map(fn ($t, $q) => ['qty' => $q, 'total' => $t])->values()->all())
+            @for($t = 0; $t < 3; $t++)
+                <div class="row-2 tier-row">
+                    <div class="field"><label for="tq{{ $t }}">الكمية</label><input id="tq{{ $t }}" type="number" min="2" max="20" name="tiers[{{ $t }}][qty]" value="{{ $tierRows[$t]['qty'] ?? '' }}" placeholder="{{ $t + 2 }}"></div>
+                    <div class="field"><label for="tt{{ $t }}">السعر الإجمالي لهذه الكمية</label><div class="money"><input id="tt{{ $t }}" type="number" step="0.01" min="0" name="tiers[{{ $t }}][total]" value="{{ $tierRows[$t]['total'] ?? '' }}"></div></div>
+                </div>
+            @endfor
+            @error('tiers.*.qty')<p class="error">{{ $message }}</p>@enderror
+            @error('tiers.*.total')<p class="error">{{ $message }}</p>@enderror
+            <div class="row-2">
+                <div class="field" style="margin-bottom:0">
+                    <label for="offer_ends">ينتهي العرض في <span class="muted">(اختياري)</span></label>
+                    <input id="offer_ends" type="datetime-local" name="offer_ends" value="{{ old('offer_ends', !empty($offerEnds) ? \Illuminate\Support\Carbon::parse($offerEnds)->format('Y-m-d\TH:i') : '') }}">
+                    @error('offer_ends')<p class="error">{{ $message }}</p>@enderror
+                    <p class="help">يظهر عدّاد تنازلي حقيقي حتى هذا الوقت.</p>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                    <label for="badge">شارة على المنتج <span class="muted">(اختياري)</span></label>
+                    <input id="badge" name="badge" maxlength="24" value="{{ old('badge', $badge ?? '') }}" placeholder="مثال: الأكثر طلباً">
+                </div>
+            </div>
+        </section>
     </div>
 
     <div class="stack">
@@ -84,16 +131,21 @@
             @else
                 <p class="sub">انشر المنتج الآن، أو احفظه مسودة وأكمله لاحقاً.</p>
             @endif
-            @if(count($categories) > 1)
-                <div class="field">
-                    <label for="category">التصنيف</label>
-                    <select name="category" id="category">
-                        <option value="">بدون تصنيف محدد</option>
-                        @foreach($categories as $category)<option value="{{ $category->id }}" @selected((string) old('category', $currentCategory ?? '') === (string) $category->id)>{{ $category->label === 'Home' ? 'الرئيسية' : $category->label }}</option>@endforeach
-                    </select>
-                    @error('category')<p class="error">{{ $message }}</p>@enderror
-                </div>
-            @endif
+            <input type="hidden" name="categories_form" value="1">
+            <div class="field">
+                <span class="label">الأقسام</span>
+                @php($chosen = array_map('strval', (array) old('categories', $currentCategories ?? [])))
+                @if(count($categories))
+                    <div class="chips">
+                        @foreach($categories as $category)
+                            <label class="chip"><input type="checkbox" name="categories[]" value="{{ $category->id }}" @checked(in_array((string) $category->id, $chosen, true))><span>{{ $category->label }}</span></label>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="help">لا توجد أقسام بعد.</p>
+                @endif
+                <p class="help"><a class="link" href="{{ route('mawkeb.categories') }}">إدارة الأقسام</a></p>
+            </div>
             <div class="form-foot" style="flex-direction:column;align-items:stretch">
                 @if($editing)
                     <button class="btn block" type="submit">حفظ التغييرات</button>
@@ -123,6 +175,13 @@
 </div>
 @push('scripts')
 <script>
+document.querySelectorAll('.add-color').forEach(function (b) {
+    b.addEventListener('click', function () {
+        var input = document.getElementById('colors'), list = input.value.split(/[,،]/).map(function (v) { return v.trim(); }).filter(Boolean);
+        if (list.indexOf(b.dataset.color) === -1) list.push(b.dataset.color);
+        input.value = list.join('، ');
+    });
+});
 (function () {
     var input = document.getElementById('images'), box = document.getElementById('image-previews');
     if (!input || !box) return;

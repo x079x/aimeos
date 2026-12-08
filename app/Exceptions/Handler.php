@@ -45,6 +45,6 @@ class Handler extends ExceptionHandler
             }
         });
         // Not-found lookups (unknown store or product URL) are expected traffic, not errors.
-        $this->reportable(fn (\Aimeos\MShop\Exception $e) => $e->getCode() === 404 ? false : null);
+        $this->reportable(fn (\Aimeos\MShop\Exception $e) => $e->getCode() === 404 && !config('app.debug') ? false : null);
     }
 }

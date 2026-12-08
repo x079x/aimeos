@@ -1,0 +1,1 @@
+@if(!empty($rating))<span class="stars" aria-label="التقييم {{ $rating }} من 5">@for($i = 1; $i <= 5; $i++){{ $i <= round($rating) ? '★' : '☆' }}@endfor @if(!empty($count))<span class="num">({{ $count }})</span>@endif</span>@endif

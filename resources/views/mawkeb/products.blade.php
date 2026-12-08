@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-head">
     <div><h1>المنتجات</h1><p>{{ (int) $totals->published }} منشور في المتجر من أصل {{ (int) $totals->total }}</p></div>
-    <a class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{{ route('mawkeb.categories') }}">الأقسام</a><a class="btn ghost" href="{{ route('mawkeb.reviews') }}">التقييمات</a><a class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a></div>
 </div>
 
 <section class="panel">

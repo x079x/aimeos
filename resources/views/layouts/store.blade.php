@@ -24,12 +24,12 @@
 <meta name="theme-color" content="{{ $brand['primary'] }}">
 @if($site->getIcon())<link rel="icon" href="{{ \App\Support\StoreBrand::mediaUrl($site->getIcon()) }}">@elseif($logo)<link rel="icon" href="{{ $logo }}">@endif
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
-<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=2">
-<style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }}}</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={{ str_replace(' ', '+', $brand['font']) }}:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=3">
+<style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }};--font:'{{ $brand['font'] }}'}</style>
 @stack('head')
 </head>
-<body class="@yield('body_class')">
+<body class="@yield('body_class') btn-{{ $brand['buttons'] }} card-{{ $brand['cards'] }} mcols-{{ $brand['mobile_cols'] }}">
 <a class="sr" href="#main">تخطَّ إلى المحتوى</a>
 @if($brand['announcement'])<div class="announce">{{ $brand['announcement'] }}</div>@endif
 <header class="header">
@@ -47,6 +47,13 @@
     </div>
 </header>
 
+@php($navCats = $brand['show_categories'] ? \App\Support\Storefront::categories() : [])
+@if(count($navCats))
+    <nav class="catnav" aria-label="الأقسام"><div class="wrap">
+        <a href="{{ $home }}" @if(request()->routeIs('aimeos_home')) aria-current="page" @endif>الكل</a>
+        @foreach($navCats as $c)<a href="{{ route('mawkeb.store.category', $params + ['id' => $c['id'], 'slug' => $c['slug']]) }}" @if((string) request()->route('id') === $c['id'] && request()->routeIs('mawkeb.store.category')) aria-current="page" @endif>{{ $c['label'] }}</a>@endforeach
+    </div></nav>
+@endif
 @if(session('cart_added'))
     <div class="toast" role="status">تمت إضافة «{{ session('cart_added') }}» إلى السلة <a href="{{ route('mawkeb.store.checkout', $params) }}">إتمام الطلب</a></div>
 @endif

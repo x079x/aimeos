@@ -10,6 +10,13 @@ final class StoreBrand
 {
     public const DEFAULT_PRIMARY = '#e8701a';
 
+    public const FONTS = [
+        'Tajawal' => 'تجوّل (عصري)', 'Cairo' => 'القاهرة (واضح)', 'Almarai' => 'المراعي (ناعم)',
+        'IBM Plex Sans Arabic' => 'IBM بلكس (رسمي)', 'Noto Kufi Arabic' => 'نوتو كوفي (هندسي)', 'Readex Pro' => 'ريدكس (حديث)',
+    ];
+    public const BUTTONS = ['rounded' => 'مستديرة قليلاً', 'pill' => 'دائرية بالكامل', 'square' => 'حادة'];
+    public const CARDS = ['clean' => 'بسيطة', 'framed' => 'بإطار', 'shadow' => 'بظل'];
+
     /** Curated palette offered to merchants (hex => Arabic name). */
     public const PALETTE = [
         '#e8701a' => 'برتقالي موكب', '#c2410c' => 'قرميدي', '#b91c1c' => 'أحمر', '#be185d' => 'وردي',
@@ -46,6 +53,25 @@ final class StoreBrand
             'seo_description' => $text('seo_description', 160),
             'banner' => self::path($config['banner'] ?? ''),
             'layout' => in_array($config['layout'] ?? '', ['grid', 'large'], true) ? $config['layout'] : 'grid',
+            'font' => isset(self::FONTS[$config['font'] ?? '']) ? $config['font'] : 'Tajawal',
+            'buttons' => isset(self::BUTTONS[$config['buttons'] ?? '']) ? $config['buttons'] : 'rounded',
+            'cards' => isset(self::CARDS[$config['cards'] ?? '']) ? $config['cards'] : 'clean',
+            'mobile_cols' => in_array((int) ($config['mobile_cols'] ?? 2), [1, 2], true) ? (int) ($config['mobile_cols'] ?? 2) : 2,
+            'order_form' => in_array($config['order_form'] ?? '', ['inline', 'checkout'], true) ? $config['order_form'] : 'inline',
+            'show_trust' => (bool) ($config['show_trust'] ?? true),
+            'show_reviews' => (bool) ($config['show_reviews'] ?? true),
+            'show_categories' => (bool) ($config['show_categories'] ?? true),
+            'slides' => array_values(array_filter(array_map(function ($slide) {
+                $image = self::path(is_array($slide) ? ($slide['image'] ?? '') : '');
+                if ($image === '') { return null; }
+                $link = trim((string) ($slide['link'] ?? ''));
+                return [
+                    'image' => $image,
+                    'title' => mb_substr(trim(strip_tags((string) ($slide['title'] ?? ''))), 0, 80),
+                    'subtitle' => mb_substr(trim(strip_tags((string) ($slide['subtitle'] ?? ''))), 0, 140),
+                    'link' => preg_match('#^(https://|/)#', $link) ? mb_substr($link, 0, 300) : '',
+                ];
+            }, array_slice((array) ($config['slides'] ?? []), 0, 5)))),
         ];
     }
 

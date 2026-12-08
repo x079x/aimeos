@@ -33,25 +33,32 @@ final class Storefront
     }
 
     /** @return array{items: array, total: int} */
-    public static function products(?string $search = null, string $sort = 'new', int $page = 1, int $size = 24): array
+    public static function products(?string $search = null, string $sort = 'new', int $page = 1, int $size = 24, ?string $category = null, bool $onSale = false): array
     {
         $cntl = \Aimeos\Controller\Frontend::create(self::context(), 'product')
-            ->uses(['text', 'price', 'media'])
+            ->uses(['text', 'price', 'media', 'attribute'])
             ->slice(max(0, ($page - 1) * $size), $size);
+        if ($category !== null) {
+            $cntl->category($category, 'default', \Aimeos\MW\Tree\Manager\Base::LEVEL_TREE);
+        }
         if ($search !== null && trim($search) !== '') {
             $cntl->text(mb_substr(trim($search), 0, 100));
         }
         $cntl->sort(['new' => '-ctime', 'price-asc' => 'price', 'price-desc' => '-price', 'name' => 'name'][$sort] ?? '-ctime');
         $total = 0;
-        $items = $cntl->search($total);
-        return ['items' => self::cards($items), 'total' => (int) $total];
+        $items = self::cards($cntl->search($total));
+        if ($onSale) {
+            $items = array_values(array_filter($items, fn ($p) => $p['discount'] > 0 || $p['has_tiers']));
+            $total = count($items);
+        }
+        return ['items' => $items, 'total' => (int) $total];
     }
 
     public static function product(string $id): ?array
     {
         try {
             $item = \Aimeos\Controller\Frontend::create(self::context(), 'product')
-                ->uses(['text', 'price', 'media', 'catalog'])->get($id);
+                ->uses(['text', 'price', 'media', 'catalog', 'attribute'])->get($id);
         } catch (\Aimeos\MShop\Exception $e) {
             return null;
         }
@@ -62,6 +69,25 @@ final class Storefront
         $long = $item->getRefItems('text', 'long', 'default')->first();
         $card['description'] = $long ? html_entity_decode(strip_tags($long->getContent()), ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
         $card['item'] = $item;
+        $card['options'] = ['size' => [], 'color' => []];
+        foreach ($item->getListItems('attribute', 'config') as $list) {
+            $ref = $list->getRefItem();
+            if ($ref && isset($card['options'][$ref->getType()])) {
+                $card['options'][$ref->getType()][(int) $list->getPosition()] = ['id' => (string) $ref->getId(), 'label' => $ref->getLabel(), 'hex' => ProductOptions::swatch($ref->getLabel())];
+            }
+        }
+        foreach ($card['options'] as &$values) { ksort($values); $values = array_values($values); }
+        unset($values);
+        $card['tiers'] = [];
+        foreach ($item->getRefItems('price', 'default', 'default') as $price) {
+            if ((int) $price->getQuantity() > 1 && $price->getCurrencyId() === 'ILS') {
+                $card['tiers'][(int) $price->getQuantity()] = round((float) $price->getValue() * (int) $price->getQuantity(), 2);
+            }
+        }
+        ksort($card['tiers']);
+        $card['reviews'] = self::reviews($card['id']);
+        $card['categories'] = $item->getRefItems('catalog')->map(fn ($c) => ['id' => (string) $c->getId(), 'label' => $c->getLabel(), 'level' => $c->getLevel()])
+            ->filter(fn ($c) => $c['level'] > 0)->values()->all();
         return $card;
     }
 
@@ -72,8 +98,15 @@ final class Storefront
         $stock = DB::table('mshop_stock')->where('siteid', $siteId)->where('type', 'default')
             ->whereIn('prodid', $items->map(fn ($p) => (string) $p->getId())->all())
             ->pluck('stocklevel', 'prodid');
-        return $items->map(function ($p) use ($stock) {
-            $price = $p->getRefItems('price', 'default', 'default')->first();
+        $ratings = DB::table('mshop_review')->where('siteid', $siteId)->where('domain', 'product')->where('status', 1)
+            ->whereIn('refid', $items->map(fn ($p) => (string) $p->getId())->all())
+            ->selectRaw('refid, avg(rating) as avg, count(*) as n')->groupBy('refid')->get()->keyBy('refid');
+        return $items->map(function ($p) use ($stock, $ratings) {
+            $prices = $p->getRefItems('price', 'default', 'default');
+            $price = $prices->filter(fn ($x) => (int) $x->getQuantity() <= 1)->first() ?? $prices->first();
+            $mk = (array) ($p->getConfig()['mawkeb'] ?? []);
+            $ends = !empty($mk['offer_ends']) && strtotime($mk['offer_ends']) > time() ? $mk['offer_ends'] : null;
+            $rating = $ratings[(string) $p->getId()] ?? null;
             $value = $price ? (float) $price->getValue() : null;
             $rebate = $price ? (float) $price->getRebate() : 0.0;
             $level = $stock[(string) $p->getId()] ?? null;
@@ -88,8 +121,35 @@ final class Storefront
                 'in_stock' => $level === null || (float) $level > 0,
                 'stock' => $level === null ? null : (int) $level,
                 'new' => $p->getTimeCreated() && strtotime($p->getTimeCreated()) > time() - 14 * 86400,
+                'badge' => trim((string) ($mk['badge'] ?? '')),
+                'offer_ends' => $ends,
+                'has_tiers' => $prices->contains(fn ($x) => (int) $x->getQuantity() > 1),
+                'has_options' => $p->getListItems('attribute', 'config')->count() > 0,
+                'rating' => $rating ? round((float) $rating->avg, 1) : null,
+                'rating_count' => $rating ? (int) $rating->n : 0,
             ];
         })->all();
+    }
+
+    /** Approved reviews of a product in the current store. */
+    public static function reviews(string $productId): array
+    {
+        $rows = DB::table('mshop_review')->where('siteid', self::context()->locale()->getSiteId())->where('domain', 'product')
+            ->where('refid', $productId)->where('status', 1)->orderByDesc('id')->limit(30)->get(['name', 'rating', 'comment', 'response', 'ctime']);
+        return [
+            'items' => $rows->all(),
+            'count' => $rows->count(),
+            'avg' => $rows->count() ? round($rows->avg('rating'), 1) : null,
+        ];
+    }
+
+    /** Visible sub-categories of the store that contain at least one product. */
+    public static function categories(): array
+    {
+        $siteId = self::context()->locale()->getSiteId();
+        return DB::table('mshop_catalog as c')->where('c.siteid', $siteId)->where('c.level', '>', 0)->where('c.status', 1)
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('mshop_index_catalog as i')->whereColumn('i.siteid', 'c.siteid')->whereRaw('i.catid = CAST(c.id AS VARCHAR(36))'))
+            ->orderBy('c.nleft')->get(['c.id', 'c.label'])->map(fn ($c) => ['id' => (string) $c->id, 'label' => $c->label, 'slug' => self::slug($c->label) ?: 'c'])->all();
     }
 
     public static function imageUrl($media, int $width = 480): ?string
@@ -164,6 +224,7 @@ final class Storefront
                 'unit' => (float) $line->getPrice()->getValue(),
                 'total' => (float) $line->getPrice()->getValue() * $line->getQuantity(),
                 'image' => $line->getMediaUrl() ? StoreBrand::mediaUrl($line->getMediaUrl()) : null,
+                'options' => collect($line->getAttributeItems('config'))->map(fn ($a) => $a->getName())->filter()->values()->all(),
             ];
         }
         return $out;

@@ -107,6 +107,12 @@ Route::middleware('auth')->prefix('merchant')->group(function () {
     Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
     Route::get('products/create', [\App\Http\Controllers\MawkebMerchantController::class, 'createProduct'])->name('mawkeb.products.create');
     Route::post('products', [\App\Http\Controllers\MawkebMerchantController::class, 'storeProduct'])->name('mawkeb.products.store');
+    Route::get('reviews', [\App\Http\Controllers\MawkebMerchantController::class, 'reviewsIndex'])->name('mawkeb.reviews');
+    Route::post('reviews/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
+    Route::get('categories', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesIndex'])->name('mawkeb.categories');
+    Route::post('categories', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesStore'])->middleware('throttle:30,1')->name('mawkeb.categories.store');
+    Route::patch('categories/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesUpdate'])->whereNumber('id')->name('mawkeb.categories.update');
+    Route::delete('categories/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesDestroy'])->whereNumber('id')->name('mawkeb.categories.destroy');
     Route::post('products/bulk', [\App\Http\Controllers\MawkebMerchantController::class, 'bulkProducts'])->middleware('throttle:30,1')->name('mawkeb.products.bulk');
     Route::post('products/{id}/duplicate', [\App\Http\Controllers\MawkebMerchantController::class, 'duplicateProduct'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.products.duplicate');
     Route::get('products/{id}/edit', [\App\Http\Controllers\MawkebMerchantController::class, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
@@ -127,7 +133,10 @@ Route::group($conf ?? [], function() {
 // MAWKEB storefront: product page, cart and one-page Cash-on-Delivery checkout.
 Route::group($conf ?? [], function() {
     $store = \App\Http\Controllers\StorefrontController::class;
-    Route::get('p/{id}/{slug?}', [$store, 'product'])->where('id', '[0-9]+')->name('mawkeb.store.product');
+    Route::get('product/{id}/{slug?}', [$store, 'product'])->where('id', '[0-9]+')->name('mawkeb.store.product');
+    Route::post('product/{id}/order', [$store, 'quickOrder'])->where('id', '[0-9]+')->middleware('throttle:10,1')->name('mawkeb.store.quick');
+    Route::post('product/{id}/review', [$store, 'review'])->where('id', '[0-9]+')->middleware('throttle:6,1')->name('mawkeb.store.review');
+    Route::get('category/{id}/{slug?}', [$store, 'category'])->where('id', '[0-9]+')->name('mawkeb.store.category');
     Route::post('cart', [$store, 'cartAdd'])->middleware('throttle:60,1')->name('mawkeb.store.cart.add');
     Route::post('cart/update', [$store, 'cartUpdate'])->middleware('throttle:60,1')->name('mawkeb.store.cart.update');
     Route::get('order', [$store, 'checkout'])->name('mawkeb.store.checkout');
