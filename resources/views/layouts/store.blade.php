@@ -4,12 +4,21 @@
     $code = $site->getCode();
     $params = ['locale' => 'ar', 'site' => $code];
     $home = route('aimeos_home', $params);
+    $storeName = \App\Support\StoreBrand::name($site);
     $logo = $site->getLogo() ? \App\Support\StoreBrand::mediaUrl($site->getLogo()) : '';
-    $cartCount = \App\Support\Storefront::basketCount();
+    try { $cartLines = \App\Support\Storefront::lines(\App\Support\Storefront::basket()); } catch (\Throwable $e) { $cartLines = []; }
+    $cartCount = array_sum(array_column($cartLines, 'qty'));
+    $cartTotal = array_sum(array_column($cartLines, 'total'));
+    $checkoutUrl = route('mawkeb.store.checkout', $params);
     $wa = \App\Support\StoreBrand::whatsappLink($brand['whatsapp'], 'مرحباً، عندي استفسار عن منتجاتكم');
     $title = trim(View::yieldContent('title'));
-    $pageTitle = $title !== '' ? $title.' | '.\App\Support\StoreBrand::name($site) : ($brand['seo_title'] ?: \App\Support\StoreBrand::name($site));
+    $pageTitle = $title !== '' ? $title.' | '.$storeName : ($brand['seo_title'] ?: $storeName);
     $description = trim(View::yieldContent('description')) ?: ($brand['seo_description'] ?: $brand['tagline']);
+    $navCats = $brand['show_categories'] ? \App\Support\Storefront::categories() : [];
+    $catUrl = fn ($c) => route('mawkeb.store.category', $params + ['id' => $c['id'], 'slug' => $c['slug']]);
+    $currentCat = request()->routeIs('mawkeb.store.category') ? (string) request()->route('id') : null;
+    $announcements = array_values(array_filter(array_map('trim', preg_split('/\s*[·|]\s*/u', (string) $brand['announcement']))));
+    $money = fn ($v) => \App\Support\Storefront::money((float) $v);
 @endphp
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -19,83 +28,222 @@
 <title>{{ $pageTitle }}</title>
 @if($description)<meta name="description" content="{{ $description }}">@endif
 <meta property="og:title" content="{{ $pageTitle }}">
+<meta property="og:site_name" content="{{ $storeName }}">
 @if($description)<meta property="og:description" content="{{ $description }}">@endif
-@hasSection('og_image')<meta property="og:image" content="@yield('og_image')">@elseif($brand['banner'])<meta property="og:image" content="{{ \App\Support\StoreBrand::mediaUrl($brand['banner']) }}">@endif
-<meta name="theme-color" content="{{ $brand['primary'] }}">
+@hasSection('og_image')<meta property="og:image" content="@yield('og_image')">@elseif(count($brand['slides']))<meta property="og:image" content="{{ \App\Support\StoreBrand::mediaUrl($brand['slides'][0]['image']) }}">@elseif($brand['banner'])<meta property="og:image" content="{{ \App\Support\StoreBrand::mediaUrl($brand['banner']) }}">@endif
+<meta name="theme-color" content="#ffffff">
 @if($site->getIcon())<link rel="icon" href="{{ \App\Support\StoreBrand::mediaUrl($site->getIcon()) }}">@elseif($logo)<link rel="icon" href="{{ $logo }}">@endif
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\StoreBrand::fontUrl($brand['font']) }}">
-<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=5">
 <style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }};--font:'{{ $brand['font'] }}'}</style>
 @stack('head')
 </head>
 <body class="@yield('body_class') btn-{{ $brand['buttons'] }} card-{{ $brand['cards'] }} mcols-{{ $brand['mobile_cols'] }}">
-<a class="sr" href="#main">تخطَّ إلى المحتوى</a>
-@if($brand['announcement'])<div class="announce">{{ $brand['announcement'] }}</div>@endif
-<header class="header">
-    <div class="wrap">
-        <a class="logo" href="{{ $home }}" aria-label="{{ \App\Support\StoreBrand::name($site) }}">
-            @if($logo)<img src="{{ $logo }}" alt="{{ \App\Support\StoreBrand::name($site) }}">@else<span class="mark">{{ mb_substr(\App\Support\StoreBrand::name($site), 0, 1) }}</span><span>{{ \App\Support\StoreBrand::name($site) }}</span>@endif
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+
+@if(count($announcements))
+    <div class="announce" @if(count($announcements) > 1) data-rotate @endif>
+        @foreach($announcements as $i => $a)<span @if($i > 0) hidden @endif>{{ $a }}</span>@endforeach
+    </div>
+@endif
+
+<header class="hdr" id="hdr">
+    <div class="hdr-in">
+        <div class="hdr-start">
+            <button class="icon-btn" type="button" data-open="menu" aria-controls="menu" aria-expanded="false" aria-label="القائمة">@include('mawkeb.partials.icon', ['name' => 'menu'])</button>
+            @if(count($navCats))
+                <nav class="hdr-nav" aria-label="الأقسام">
+                    @foreach(array_slice($navCats, 0, 5) as $c)<a href="{{ $catUrl($c) }}" @if($currentCat === $c['id']) aria-current="page" @endif>{{ $c['label'] }}</a>@endforeach
+                </nav>
+            @endif
+        </div>
+        <a class="brand" href="{{ $home }}" aria-label="{{ $storeName }}، الرئيسية">
+            @if($logo)<img src="{{ $logo }}" alt="{{ $storeName }}" width="180" height="60">@else<span class="brand-txt">{{ $storeName }}</span>@endif
         </a>
-        <form class="search" action="{{ $home }}" method="get" role="search">
-            @include('mawkeb.partials.icon', ['name' => 'search'])
-            <input type="search" name="q" value="{{ request('q') }}" placeholder="ابحث في المتجر" aria-label="ابحث في المتجر">
-        </form>
-        <a class="cart-btn" href="{{ route('mawkeb.store.checkout', $params) }}" aria-label="السلة، {{ $cartCount }} منتج">
-            @include('mawkeb.partials.icon', ['name' => 'bag'])<span>السلة</span><b class="num">{{ $cartCount }}</b>
-        </a>
+        <div class="hdr-end">
+            <button class="icon-btn" type="button" data-open="search" aria-controls="search" aria-expanded="false" aria-label="بحث">@include('mawkeb.partials.icon', ['name' => 'search'])</button>
+            <a class="icon-btn cart-ico" href="{{ $checkoutUrl }}" data-open="cart" aria-controls="cart" aria-label="السلة، {{ $cartCount }} قطعة">
+                @include('mawkeb.partials.icon', ['name' => 'bag'])
+                <b class="count num" @if(!$cartCount) hidden @endif>{{ $cartCount }}</b>
+            </a>
+        </div>
     </div>
 </header>
 
-@php($navCats = $brand['show_categories'] ? \App\Support\Storefront::categories() : [])
-@if(count($navCats))
-    <nav class="catnav" aria-label="الأقسام"><div class="wrap">
-        <a href="{{ $home }}" @if(request()->routeIs('aimeos_home')) aria-current="page" @endif>الكل</a>
-        @foreach($navCats as $c)<a href="{{ route('mawkeb.store.category', $params + ['id' => $c['id'], 'slug' => $c['slug']]) }}" @if((string) request()->route('id') === $c['id'] && request()->routeIs('mawkeb.store.category')) aria-current="page" @endif>{{ $c['label'] }}</a>@endforeach
-    </div></nav>
-@endif
-@if(session('cart_added'))
-    <div class="toast" role="status">تمت إضافة «{{ session('cart_added') }}» إلى السلة <a href="{{ route('mawkeb.store.checkout', $params) }}">إتمام الطلب</a></div>
-@endif
+{{-- Search panel --}}
+<div class="search-panel" id="search" role="dialog" aria-modal="true" aria-label="البحث في المتجر" hidden>
+    <div class="wrap">
+        <form action="{{ $home }}" method="get" role="search" class="search-form">
+            @include('mawkeb.partials.icon', ['name' => 'search'])
+            <input type="search" name="q" value="{{ request('q') }}" placeholder="عن ماذا تبحث؟" aria-label="ابحث في المتجر" autocomplete="off" enterkeyhint="search">
+            <button class="icon-btn" type="button" data-close aria-label="إغلاق البحث">@include('mawkeb.partials.icon', ['name' => 'close'])</button>
+        </form>
+        @if(count($navCats))
+            <div class="search-cats"><span>تصفّح الأقسام</span>@foreach($navCats as $c)<a href="{{ $catUrl($c) }}">{{ $c['label'] }}</a>@endforeach</div>
+        @endif
+    </div>
+</div>
+
+{{-- Menu drawer --}}
+<aside class="drawer drawer-start" id="menu" role="dialog" aria-modal="true" aria-label="القائمة" hidden>
+    <div class="drawer-head">
+        <a class="brand" href="{{ $home }}">@if($logo)<img src="{{ $logo }}" alt="{{ $storeName }}">@else<span class="brand-txt">{{ $storeName }}</span>@endif</a>
+        <button class="icon-btn" type="button" data-close aria-label="إغلاق القائمة">@include('mawkeb.partials.icon', ['name' => 'close'])</button>
+    </div>
+    <div class="drawer-body">
+        <nav class="menu-list" aria-label="القائمة الرئيسية">
+            <a href="{{ $home }}">الرئيسية @include('mawkeb.partials.icon', ['name' => 'back'])</a>
+            <a href="{{ $home }}#products">كل المنتجات @include('mawkeb.partials.icon', ['name' => 'back'])</a>
+            @foreach($navCats as $c)<a href="{{ $catUrl($c) }}" @if($currentCat === $c['id']) aria-current="page" @endif>{{ $c['label'] }} @include('mawkeb.partials.icon', ['name' => 'back'])</a>@endforeach
+        </nav>
+        <div class="menu-sub">
+            @if($brand['shipping_policy'])<a href="{{ $home }}#policies">التوصيل والدفع</a>@endif
+            @if($brand['return_policy'])<a href="{{ $home }}#policies">الاستبدال والاسترجاع</a>@endif
+            <a href="{{ $checkoutUrl }}">سلة التسوق</a>
+        </div>
+    </div>
+    <div class="drawer-foot">
+        @if($wa)<a class="btn wa block" href="{{ $wa }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'whatsapp'])تواصل معنا على واتساب</a>@endif
+        @include('mawkeb.store.partials.socials')
+    </div>
+</aside>
+
+{{-- Cart drawer --}}
+<aside class="drawer drawer-end" id="cart" role="dialog" aria-modal="true" aria-labelledby="cart-title" hidden @if(session('cart_added')) data-autoopen @endif>
+    <div class="drawer-head">
+        <h2 id="cart-title">السلة <span class="muted num">({{ $cartCount }})</span></h2>
+        <button class="icon-btn" type="button" data-close aria-label="إغلاق السلة">@include('mawkeb.partials.icon', ['name' => 'close'])</button>
+    </div>
+    @if(session('cart_added'))<div class="added" role="status">@include('mawkeb.partials.icon', ['name' => 'check'])تمت إضافة «{{ session('cart_added') }}»</div>@endif
+    @if(count($cartLines))
+        <ul class="drawer-body mini-lines">
+            @foreach($cartLines as $line)
+                <li>
+                    @if($line['image'])<img src="{{ $line['image'] }}" alt="" loading="lazy">@else<span class="ph"></span>@endif
+                    <div>
+                        <b>{{ $line['name'] }}</b>
+                        @if(count($line['options']))<small>{{ implode(' · ', $line['options']) }}</small>@endif
+                        <form method="post" action="{{ route('mawkeb.store.cart.update', $params) }}" class="stepper">@csrf
+                            <input type="hidden" name="pos" value="{{ $line['pos'] }}">
+                            <button type="submit" name="qty" value="{{ $line['qty'] + 1 }}" aria-label="زيادة الكمية">@include('mawkeb.partials.icon', ['name' => 'plus'])</button>
+                            <span class="num" aria-label="الكمية">{{ $line['qty'] }}</span>
+                            <button type="submit" name="qty" value="{{ $line['qty'] - 1 }}" aria-label="{{ $line['qty'] > 1 ? 'إنقاص الكمية' : 'حذف من السلة' }}">@include('mawkeb.partials.icon', ['name' => $line['qty'] > 1 ? 'minus' : 'trash'])</button>
+                        </form>
+                    </div>
+                    <span class="num line-total">{{ $money($line['total']) }} ₪</span>
+                </li>
+            @endforeach
+        </ul>
+        <div class="drawer-foot">
+            <div class="mini-total"><span>المجموع</span><b class="num">{{ $money($cartTotal) }} ₪</b></div>
+            <p class="muted small">رسوم التوصيل تُحسب حسب منطقتك. الدفع نقداً عند الاستلام.</p>
+            <a class="btn block" href="{{ $checkoutUrl }}">إتمام الطلب</a>
+            <button class="btn ghost block" type="button" data-close>متابعة التسوق</button>
+        </div>
+    @else
+        <div class="drawer-body cart-empty">
+            @include('mawkeb.partials.icon', ['name' => 'bag'])
+            <b>سلتك فارغة</b>
+            <p class="muted">أضف ما يعجبك وأكمل طلبك بالدفع عند الاستلام.</p>
+            <button class="btn" type="button" data-close>ابدأ التسوق</button>
+        </div>
+    @endif
+</aside>
+<div class="scrim" id="scrim" hidden></div>
 
 <main id="main">@yield('content')</main>
 
-<footer class="footer">
-    <div class="wrap">
-        <div>
-            <h3>{{ \App\Support\StoreBrand::name($site) }}</h3>
+<footer class="ftr">
+    <div class="wrap ftr-grid">
+        <div class="ftr-brand">
+            <a class="brand" href="{{ $home }}">@if($logo)<img src="{{ $logo }}" alt="{{ $storeName }}" loading="lazy">@else<span class="brand-txt">{{ $storeName }}</span>@endif</a>
             <p>{{ $brand['about'] ?: ($brand['tagline'] ?: 'تسوّق بأمان، وادفع نقداً عند استلام طلبك.') }}</p>
-            @if($brand['instagram'] || $brand['facebook'] || $brand['tiktok'])
-                <div class="socials">
-                    @if($brand['instagram'])<a href="https://instagram.com/{{ $brand['instagram'] }}" target="_blank" rel="noopener" aria-label="إنستغرام">@include('mawkeb.partials.icon', ['name' => 'instagram'])</a>@endif
-                    @if($brand['facebook'])<a href="https://facebook.com/{{ $brand['facebook'] }}" target="_blank" rel="noopener" aria-label="فيسبوك">@include('mawkeb.partials.icon', ['name' => 'facebook'])</a>@endif
-                    @if($brand['tiktok'])<a href="https://tiktok.com/@{{ $brand['tiktok'] }}" target="_blank" rel="noopener" aria-label="تيك توك">@include('mawkeb.partials.icon', ['name' => 'tiktok'])</a>@endif
-                </div>
-            @endif
+            @include('mawkeb.store.partials.socials')
         </div>
-        <div>
-            <h3>تواصل معنا</h3>
+        @if(count($navCats))
+            <details class="ftr-col" open>
+                <summary>تسوّق</summary>
+                <ul>@foreach(array_slice($navCats, 0, 8) as $c)<li><a href="{{ $catUrl($c) }}">{{ $c['label'] }}</a></li>@endforeach</ul>
+            </details>
+        @endif
+        <details class="ftr-col" open>
+            <summary>المساعدة</summary>
             <ul>
-                @if($wa)<li><a href="{{ $wa }}" target="_blank" rel="noopener">واتساب: <span class="num" dir="ltr">{{ $brand['whatsapp'] }}</span></a></li>@endif
-                @if($brand['phone'])<li><a href="tel:{{ $brand['phone'] }}">هاتف: <span class="num" dir="ltr">{{ $brand['phone'] }}</span></a></li>@endif
+                @if($brand['shipping_policy'])<li><a href="{{ $home }}#policies">التوصيل والدفع</a></li>@endif
+                @if($brand['return_policy'])<li><a href="{{ $home }}#policies">الاستبدال والاسترجاع</a></li>@endif
+                <li><a href="{{ $checkoutUrl }}">سلة التسوق</a></li>
+            </ul>
+        </details>
+        <details class="ftr-col" open>
+            <summary>تواصل معنا</summary>
+            <ul>
+                @if($wa)<li><a href="{{ $wa }}" target="_blank" rel="noopener">واتساب <span class="num" dir="ltr">{{ $brand['whatsapp'] }}</span></a></li>@endif
+                @if($brand['phone'])<li><a href="tel:{{ $brand['phone'] }}">هاتف <span class="num" dir="ltr">{{ $brand['phone'] }}</span></a></li>@endif
                 <li>الدفع نقداً عند الاستلام</li>
-                <li>التوصيل عبر شركة موكب</li>
+                <li>التوصيل عبر موكب</li>
             </ul>
-        </div>
-        <div>
-            <h3>المتجر</h3>
-            <ul>
-                <li><a href="{{ $home }}">كل المنتجات</a></li>
-                <li><a href="{{ route('mawkeb.store.checkout', $params) }}">سلة التسوق</a></li>
-                @if($brand['shipping_policy'])<li><a href="{{ $home }}#policies">سياسة التوصيل</a></li>@endif
-                @if($brand['return_policy'])<li><a href="{{ $home }}#policies">سياسة الاسترجاع</a></li>@endif
-            </ul>
-        </div>
+        </details>
     </div>
-    <div class="base">© {{ date('Y') }} {{ \App\Support\StoreBrand::name($site) }}. متجر مبني على <a href="{{ url('/') }}">متاجر موكب</a></div>
+    <div class="wrap ftr-base">
+        <span>© {{ date('Y') }} {{ $storeName }}</span>
+        <a href="{{ url('/') }}">متجر مبني على متاجر موكب</a>
+    </div>
 </footer>
 
 @if($wa)<a class="wa-float" href="{{ $wa }}" target="_blank" rel="noopener" aria-label="راسلنا على واتساب">@include('mawkeb.partials.icon', ['name' => 'whatsapp'])</a>@endif
+
+<script>
+(function () {
+    var body = document.body, scrim = document.getElementById('scrim'), open = null, opener = null;
+    function show(id, trigger) {
+        var el = document.getElementById(id); if (!el) return false;
+        if (open) hide(true);
+        open = el; opener = trigger || document.activeElement;
+        el.hidden = false; scrim.hidden = false;
+        requestAnimationFrame(function () { el.classList.add('is-open'); scrim.classList.add('is-open'); });
+        body.classList.add('locked');
+        document.querySelectorAll('[aria-controls="' + id + '"]').forEach(function (b) { b.setAttribute('aria-expanded', 'true'); });
+        var f = el.querySelector('input[type=search]') || el.querySelector('[data-close]'); if (f) setTimeout(function () { f.focus(); }, 60);
+        return true;
+    }
+    function hide(instant) {
+        if (!open) return;
+        var el = open; open = null;
+        el.classList.remove('is-open'); scrim.classList.remove('is-open'); body.classList.remove('locked');
+        document.querySelectorAll('[aria-controls="' + el.id + '"]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+        var done = function () { if (!el.classList.contains('is-open')) { el.hidden = true; if (!open) scrim.hidden = true; } };
+        instant === true ? done() : setTimeout(done, 280);
+        if (opener && opener.focus && instant !== true) opener.focus();
+    }
+    document.querySelectorAll('[data-open]').forEach(function (b) {
+        b.addEventListener('click', function (e) { if (show(b.dataset.open, b)) e.preventDefault(); });
+    });
+    document.addEventListener('click', function (e) { if (e.target.closest('[data-close]') || e.target === scrim) hide(); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') hide();
+        if (e.key === 'Tab' && open) {
+            var f = open.querySelectorAll('a[href],button:not([disabled]),input:not([type=hidden])'); if (!f.length) return;
+            var first = f[0], last = f[f.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+    });
+    var auto = document.querySelector('[data-autoopen]'); if (auto) show(auto.id);
+    // header shadow once the page scrolls
+    var hdr = document.getElementById('hdr');
+    var onScroll = function () { hdr.classList.toggle('scrolled', window.scrollY > 8); };
+    window.addEventListener('scroll', onScroll, {passive: true}); onScroll();
+    // footer columns start collapsed on phones
+    if (matchMedia('(max-width: 767px)').matches) document.querySelectorAll('.ftr-col[open]').forEach(function (d) { d.removeAttribute('open'); });
+    // rotating announcement
+    var ann = document.querySelector('.announce[data-rotate]');
+    if (ann && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        var spans = ann.querySelectorAll('span'), k = 0;
+        setInterval(function () { spans[k].hidden = true; k = (k + 1) % spans.length; spans[k].hidden = false; }, 4000);
+    }
+})();
+</script>
 @stack('scripts')
 </body>
 </html>

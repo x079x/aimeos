@@ -68,6 +68,13 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 - Fix: store fonts Almarai, IBM Plex Sans Arabic and Readex Pro never loaded (Google Fonts
   rejects a request with a weight the family lacks). `StoreBrand::FONT_WEIGHTS` + `fontUrl()`.
 - New fonts: El Messiri, Reem Kufi, Noto Naskh Arabic, Amiri.
+- Storefront redesign (v5 CSS): centred-logo header with desktop category nav, slide-in menu
+  drawer, search panel, cart drawer (opens after add-to-cart), fade hero slider with progress,
+  category tiles with automatic cover images, offers rail, brand story block, 4:5 product cards
+  with second-image hover and quick add, numbered pager, category page with chips, swipeable
+  product gallery with thumbnails and full-screen zoom, mobile buy bar that hides near the
+  order form, collapsible footer. Checked locally on mobile and desktop: add to cart, checkout,
+  product-page order (2-piece offer 180 + 20 delivery = 200).
 - Demo store `sadeem` (fictional fashion brand "سديم", 17 products, 6 categories) is seeded
   through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
   hosts to be allowed in the agent's network settings.

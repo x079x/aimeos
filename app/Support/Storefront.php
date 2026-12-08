@@ -118,6 +118,7 @@ final class Storefront
                 'original' => $rebate > 0 && $value !== null ? $value + $rebate : null,
                 'discount' => $rebate > 0 && $value !== null ? (int) round($rebate / ($value + $rebate) * 100) : 0,
                 'image' => self::imageUrl($p->getRefItems('media', 'default', 'default')->first(), 480),
+                'image2' => self::imageUrl($p->getRefItems('media', 'default', 'default')->values()->get(1), 480),
                 'in_stock' => $level === null || (float) $level > 0,
                 'stock' => $level === null ? null : (int) $level,
                 'new' => $p->getTimeCreated() && strtotime($p->getTimeCreated()) > time() - 14 * 86400,
@@ -150,6 +151,17 @@ final class Storefront
         return DB::table('mshop_catalog as c')->where('c.siteid', $siteId)->where('c.level', '>', 0)->where('c.status', 1)
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('mshop_index_catalog as i')->whereColumn('i.siteid', 'c.siteid')->whereRaw('i.catid = CAST(c.id AS VARCHAR(36))'))
             ->orderBy('c.nleft')->get(['c.id', 'c.label'])->map(fn ($c) => ['id' => (string) $c->id, 'label' => $c->label, 'slug' => self::slug($c->label) ?: 'c'])->all();
+    }
+
+    /** Cover image per category: the newest product image in it (merchants need not upload one). */
+    public static function categoryCovers(array $categories): array
+    {
+        $covers = [];
+        foreach (array_slice($categories, 0, 12) as $c) {
+            $first = collect(self::products(null, 'new', 1, 6, $c['id'])['items'])->firstWhere('image');
+            $covers[$c['id']] = $first['image'] ?? null;
+        }
+        return $covers;
     }
 
     public static function imageUrl($media, int $width = 480): ?string

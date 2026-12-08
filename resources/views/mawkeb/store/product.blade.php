@@ -24,15 +24,23 @@
     @error('cart')<div class="alert" role="alert" style="margin-top:14px">{{ $message }}</div>@enderror
     <div class="pdp">
         <div class="gallery">
-            <div class="main">
-                @if($images)<img id="pdp-main" src="{{ $images[0] }}" alt="{{ $product['name'] }}" fetchpriority="high">@else<span class="card"><span class="img"><span class="ph">@include('mawkeb.partials.icon', ['name' => 'image'])</span></span></span>@endif
-            </div>
-            @if(count($images) > 1)
-                <div class="thumbs" role="list">
+            @if($images)
+                <div class="g-track" id="g-track" tabindex="0" aria-label="صور المنتج">
                     @foreach($images as $i => $img)
-                        <button type="button" role="listitem" data-src="{{ $img }}" @if($i === 0) aria-current="true" @endif aria-label="صورة {{ $i + 1 }}"><img src="{{ $img }}" alt="" loading="lazy"></button>
+                        <button type="button" class="g-slide" data-zoom="{{ $i }}" aria-label="تكبير الصورة {{ $i + 1 }}"><img src="{{ $img }}" alt="{{ $i === 0 ? $product['name'] : '' }}" @if($i === 0) fetchpriority="high" @else loading="lazy" @endif decoding="async"></button>
                     @endforeach
                 </div>
+                @if(count($images) > 1)
+                    <div class="g-dots" aria-hidden="true">@foreach($images as $i => $img)<i @if($i === 0) class="on" @endif></i>@endforeach</div>
+                    <div class="thumbs">
+                        @foreach($images as $i => $img)
+                            <button type="button" data-to="{{ $i }}" @if($i === 0) aria-current="true" @endif aria-label="عرض الصورة {{ $i + 1 }}"><img src="{{ $img }}" alt="" loading="lazy"></button>
+                        @endforeach
+                    </div>
+                @endif
+                <span class="g-zoom" aria-hidden="true">@include('mawkeb.partials.icon', ['name' => 'zoom'])</span>
+            @else
+                <div class="g-track"><span class="g-slide ph">@include('mawkeb.partials.icon', ['name' => 'image'])</span></div>
             @endif
         </div>
 
@@ -210,24 +218,49 @@
 @endif
 
 <div class="buybar">
+    <div class="bb-info">
+        <b class="num">@if($product['price'] !== null){{ $money($product['price']) }} ₪@endif</b>
+        <span>{{ $product['name'] }}</span>
+    </div>
     @if($inline && $product['in_stock'])
-        <a class="btn" href="#order" id="buybar-cta">اطلب الآن، الدفع عند الاستلام</a>
+        <a class="btn" href="#order" id="buybar-cta">اطلب الآن</a>
     @else
         <button class="btn" type="submit" form="buy-form" name="buy" value="1" @disabled(!$product['in_stock'])>{{ $product['in_stock'] ? 'اطلب الآن' : 'غير متوفر' }}</button>
     @endif
 </div>
+
+@if($images)
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="صور المنتج" hidden>
+        <button class="icon-btn lb-close" type="button" aria-label="إغلاق">@include('mawkeb.partials.icon', ['name' => 'close'])</button>
+        <div class="lb-track">@foreach($images as $img)<div class="lb-slide"><img src="{{ $img }}" alt="" loading="lazy"></div>@endforeach</div>
+    </div>
+@endif
 @endsection
 
 @push('scripts')
 <script>
 (function () {
-    document.querySelectorAll('.thumbs button').forEach(function (b) {
-        b.addEventListener('click', function () {
-            document.getElementById('pdp-main').src = b.dataset.src;
-            document.querySelectorAll('.thumbs button').forEach(function (x) { x.removeAttribute('aria-current'); });
-            b.setAttribute('aria-current', 'true');
-        });
-    });
+    var track = document.getElementById('g-track');
+    if (track) {
+        var slides = track.querySelectorAll('.g-slide'), dots = document.querySelectorAll('.g-dots i'), thumbs = document.querySelectorAll('.thumbs button');
+        var current = function () { return Math.round(Math.abs(track.scrollLeft) / track.clientWidth); };
+        var mark = function () { var k = current(); dots.forEach(function (d, j) { d.classList.toggle('on', j === k); }); thumbs.forEach(function (t, j) { t.setAttribute('aria-current', j === k ? 'true' : 'false'); }); };
+        track.addEventListener('scroll', function () { window.requestAnimationFrame(mark); }, {passive: true});
+        thumbs.forEach(function (t) { t.addEventListener('click', function () { slides[+t.dataset.to].scrollIntoView({behavior: 'smooth', block: 'nearest', inline: 'start'}); }); });
+        var lb = document.getElementById('lightbox');
+        if (lb) {
+            var lbt = lb.querySelector('.lb-track');
+            var close = function () { lb.hidden = true; document.body.classList.remove('locked'); };
+            slides.forEach(function (sl) { sl.addEventListener('click', function () {
+                lb.hidden = false; document.body.classList.add('locked');
+                lbt.children[+sl.dataset.zoom].scrollIntoView({block: 'nearest', inline: 'start'});
+                lb.querySelector('.lb-close').focus();
+            }); });
+            lb.querySelector('.lb-close').addEventListener('click', close);
+            lb.addEventListener('click', function (e) { if (e.target.classList.contains('lb-slide')) close(); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !lb.hidden) close(); });
+        }
+    }
     var unit = {{ json_encode($unit) }}, offers = {!! json_encode($offers) !!};
     var qty = document.getElementById('qty');
     var fmt = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', {maximumFractionDigits: 2}) + ' ₪'; };
@@ -264,6 +297,14 @@
         if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
         submit.disabled = true; submit.textContent = 'جاري تأكيد طلبك…';
     });
+    // mobile buy bar: visible once the buy area has scrolled away, hidden while the order form is on screen
+    var bar = document.querySelector('.buybar'), anchor = document.getElementById('buy-form');
+    if (bar && anchor && 'IntersectionObserver' in window) {
+        var past = false, formVisible = false, box = document.getElementById('order');
+        var sync = function () { bar.classList.toggle('show', past && !formVisible); };
+        new IntersectionObserver(function (e) { past = !e[0].isIntersecting && e[0].boundingClientRect.top < 0; sync(); }).observe(document.querySelector('.pdp h1'));
+        if (box) new IntersectionObserver(function (e) { formVisible = e[0].isIntersecting; sync(); }, {threshold: .15}).observe(box);
+    } else if (bar) { bar.classList.add('show'); }
     var cd = document.querySelector('.countdown');
     if (cd) {
         var end = new Date(cd.dataset.ends).getTime();
