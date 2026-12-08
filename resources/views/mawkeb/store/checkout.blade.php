@@ -46,7 +46,8 @@
                 </ul>
             </section>
 
-            <form id="co" class="panel" method="post" action="{{ route('mawkeb.store.order', $params) }}" novalidate>@csrf
+            <form id="co" class="panel" method="post" action="{{ route('mawkeb.store.order', $params) }}" data-ajax="order" novalidate>@csrf
+                <div data-alert-slot></div>
                 <input type="hidden" name="token" value="{{ $token }}">
                 <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
                 <h2><span class="step">2</span>معلومات التوصيل</h2>
@@ -129,11 +130,6 @@
         hint.className = 'zone-hint'; hint.textContent = 'التوصيل إلى ' + opt.parentNode.label + (f > 0 ? ' برسوم ' + fmt(f) : ' مجاناً');
     }
     select.addEventListener('change', update); update();
-    var form = document.getElementById('co'), btn = document.getElementById('submit');
-    form.addEventListener('submit', function (e) {
-        if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
-        btn.disabled = true; btn.textContent = 'جاري تأكيد طلبك…';
-    });
 })();
 </script>
 @endpush

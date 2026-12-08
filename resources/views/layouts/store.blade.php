@@ -6,9 +6,7 @@
     $home = route('aimeos_home', $params);
     $storeName = \App\Support\StoreBrand::name($site);
     $logo = $site->getLogo() ? \App\Support\StoreBrand::mediaUrl($site->getLogo()) : '';
-    try { $cartLines = \App\Support\Storefront::lines(\App\Support\Storefront::basket()); } catch (\Throwable $e) { $cartLines = []; }
-    $cartCount = array_sum(array_column($cartLines, 'qty'));
-    $cartTotal = array_sum(array_column($cartLines, 'total'));
+    $cartCount = \App\Support\Storefront::basketCount();
     $checkoutUrl = route('mawkeb.store.checkout', $params);
     $wa = \App\Support\StoreBrand::whatsappLink($brand['whatsapp'], 'مرحباً، عندي استفسار عن منتجاتكم');
     $title = trim(View::yieldContent('title'));
@@ -35,7 +33,7 @@
 @if($site->getIcon())<link rel="icon" href="{{ \App\Support\StoreBrand::mediaUrl($site->getIcon()) }}">@elseif($logo)<link rel="icon" href="{{ $logo }}">@endif
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\StoreBrand::fontUrl($brand['font']) }}">
-<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=6">
 <style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }};--font:'{{ $brand['font'] }}'}</style>
 @stack('head')
 </head>
@@ -110,47 +108,9 @@
 </aside>
 
 {{-- Cart drawer --}}
-<aside class="drawer drawer-end" id="cart" role="dialog" aria-modal="true" aria-labelledby="cart-title" hidden @if(session('cart_added')) data-autoopen @endif>
-    <div class="drawer-head">
-        <h2 id="cart-title">السلة <span class="muted num">({{ $cartCount }})</span></h2>
-        <button class="icon-btn" type="button" data-close aria-label="إغلاق السلة">@include('mawkeb.partials.icon', ['name' => 'close'])</button>
-    </div>
-    @if(session('cart_added'))<div class="added" role="status">@include('mawkeb.partials.icon', ['name' => 'check'])تمت إضافة «{{ session('cart_added') }}»</div>@endif
-    @if(count($cartLines))
-        <ul class="drawer-body mini-lines">
-            @foreach($cartLines as $line)
-                <li>
-                    @if($line['image'])<img src="{{ $line['image'] }}" alt="" loading="lazy">@else<span class="ph"></span>@endif
-                    <div>
-                        <b>{{ $line['name'] }}</b>
-                        @if(count($line['options']))<small>{{ implode(' · ', $line['options']) }}</small>@endif
-                        <form method="post" action="{{ route('mawkeb.store.cart.update', $params) }}" class="stepper">@csrf
-                            <input type="hidden" name="pos" value="{{ $line['pos'] }}">
-                            <button type="submit" name="qty" value="{{ $line['qty'] + 1 }}" aria-label="زيادة الكمية">@include('mawkeb.partials.icon', ['name' => 'plus'])</button>
-                            <span class="num" aria-label="الكمية">{{ $line['qty'] }}</span>
-                            <button type="submit" name="qty" value="{{ $line['qty'] - 1 }}" aria-label="{{ $line['qty'] > 1 ? 'إنقاص الكمية' : 'حذف من السلة' }}">@include('mawkeb.partials.icon', ['name' => $line['qty'] > 1 ? 'minus' : 'trash'])</button>
-                        </form>
-                    </div>
-                    <span class="num line-total">{{ $money($line['total']) }} ₪</span>
-                </li>
-            @endforeach
-        </ul>
-        <div class="drawer-foot">
-            <div class="mini-total"><span>المجموع</span><b class="num">{{ $money($cartTotal) }} ₪</b></div>
-            <p class="muted small">رسوم التوصيل تُحسب حسب منطقتك. الدفع نقداً عند الاستلام.</p>
-            <a class="btn block" href="{{ $checkoutUrl }}">إتمام الطلب</a>
-            <button class="btn ghost block" type="button" data-close>متابعة التسوق</button>
-        </div>
-    @else
-        <div class="drawer-body cart-empty">
-            @include('mawkeb.partials.icon', ['name' => 'bag'])
-            <b>سلتك فارغة</b>
-            <p class="muted">أضف ما يعجبك وأكمل طلبك بالدفع عند الاستلام.</p>
-            <button class="btn" type="button" data-close>ابدأ التسوق</button>
-        </div>
-    @endif
-</aside>
+@include('mawkeb.store.partials.cart-drawer', ['site' => $site, 'added' => session('cart_added')])
 <div class="scrim" id="scrim" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <main id="main">@yield('content')</main>
 
@@ -230,6 +190,97 @@
         }
     });
     var auto = document.querySelector('[data-autoopen]'); if (auto) show(auto.id);
+
+    /* ---- AJAX forms: add to cart, cart steppers, order forms ---- */
+    var toastEl = document.getElementById('toast'), toastTimer;
+    function toast(msg, ok) {
+        toastEl.textContent = msg; toastEl.className = 'toast' + (ok ? ' ok' : ''); toastEl.hidden = false;
+        clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, 4500);
+    }
+    function scope(form) { return form.id === 'cart-form' ? (document.getElementById('buy-form') || form) : form; }
+    function clearBox(box) {
+        box.classList.remove('has-err');
+        box.querySelectorAll('.err').forEach(function (e) { e.remove(); });
+        box.querySelectorAll('[aria-invalid]').forEach(function (i) { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
+    }
+    function clearErrors(form) {
+        [form, scope(form)].forEach(function (f) {
+            f.querySelectorAll('.has-err').forEach(clearBox);
+            f.querySelectorAll('.err').forEach(function (e) { e.remove(); });
+            f.querySelectorAll('[data-alert-slot]').forEach(function (a) { a.innerHTML = ''; });
+        });
+    }
+    function showErrors(form, errors) {
+        var root = scope(form), first = null, general = [], n = 0;
+        Object.keys(errors).forEach(function (key) {
+            var msg = [].concat(errors[key])[0];
+            var input = root.querySelector('[name="' + key + '"]') || form.querySelector('[name="' + key + '"]');
+            var box = input && input.closest('.field, .opt-group');
+            if (!box) { general.push(msg); return; }
+            clearBox(box); box.classList.add('has-err'); n++;
+            var p = document.createElement('p'); p.className = 'err'; p.id = 'err-' + key; p.textContent = msg;
+            box.appendChild(p);
+            box.querySelectorAll('input:not([type=hidden]),select,textarea').forEach(function (i) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', p.id); });
+            if (!first) first = box;
+        });
+        var slot = root.querySelector('[data-alert-slot]');
+        var summary = general.length ? general.join(' ') : (n > 1 ? 'في ' + n + ' خانات تحتاج تعديل، صحّحها وأعد المحاولة.' : '');
+        if (summary && slot) {
+            slot.innerHTML = '<div class="alert" role="alert"></div>'; slot.firstChild.textContent = summary;
+        } else if (general.length) { toast(general.join(' ')); }
+        var target = first || (slot && slot.firstChild);
+        if (target) {
+            var top = target.getBoundingClientRect().top;
+            if (top < 80 || top > window.innerHeight - 120) target.scrollIntoView({behavior: 'smooth', block: 'center'});
+            var focusEl = first && first.querySelector('input:not([type=hidden]):not([type=radio]),select,textarea');
+            if (focusEl) setTimeout(function () { focusEl.focus({preventScroll: true}); }, 350);
+            target.classList.remove('shake'); void target.offsetWidth; target.classList.add('shake');
+        }
+    }
+    document.addEventListener('input', function (e) { var box = e.target.closest && e.target.closest('.has-err'); if (box) clearBox(box); });
+    document.addEventListener('change', function (e) { var box = e.target.closest && e.target.closest('.has-err'); if (box) clearBox(box); });
+    function replaceCart(html, count) {
+        var old = document.getElementById('cart'), wrap = document.createElement('div');
+        wrap.innerHTML = html.trim(); var el = wrap.firstElementChild; if (!el) return;
+        var wasOpen = open === old;
+        el.removeAttribute('data-autoopen');
+        if (wasOpen) { el.hidden = false; el.classList.add('is-open'); open = el; }
+        old.replaceWith(el);
+        document.querySelectorAll('.cart-ico .count').forEach(function (b) { b.textContent = count; b.hidden = !count; });
+        document.querySelectorAll('.cart-ico').forEach(function (a) { a.setAttribute('aria-label', 'السلة، ' + count + ' قطعة'); });
+        if (!wasOpen) show('cart');
+    }
+    document.addEventListener('submit', function (e) {
+        var form = e.target, mode = form.dataset && form.dataset.ajax;
+        if (!mode || !window.fetch || !window.FormData) return;
+        e.preventDefault();
+        if (form.dataset.busy) return;
+        var btn = e.submitter || form.querySelector('[type=submit]') || document.querySelector('[type=submit][form="' + form.id + '"]');
+        var fd; try { fd = new FormData(form, e.submitter); } catch (x) { fd = new FormData(form); if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value); }
+        clearErrors(form);
+        form.dataset.busy = '1';
+        var label = btn ? btn.innerHTML : '';
+        if (btn) { btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); if (mode === 'order') btn.textContent = 'جاري تأكيد طلبك…'; }
+        var leaving = false;
+        fetch(form.action, {method: 'POST', body: fd, credentials: 'same-origin', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}})
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return {status: r.status, data: d}; }); })
+            .then(function (res) {
+                var d = res.data || {};
+                if (d.token) document.querySelectorAll('input[name=token]').forEach(function (i) { i.value = d.token; });
+                if (res.status === 200 && d.redirect) { leaving = true; window.location.href = d.redirect; return; }
+                if (res.status === 200 && d.drawer) { replaceCart(d.drawer, d.count || 0); return; }
+                if (res.status === 419) { toast('انتهت الجلسة. حدّث الصفحة وحاول مرة أخرى.'); return; }
+                if (res.status === 422 && d.errors) { showErrors(form, d.errors); return; }
+                if (res.status === 429) { toast('محاولات كثيرة. انتظر دقيقة وحاول مرة أخرى.'); return; }
+                toast('صار خطأ غير متوقع. حاول مرة أخرى.');
+            })
+            .catch(function () { toast('تعذّر الاتصال. تحقق من الإنترنت وحاول مرة أخرى.'); })
+            .then(function () {
+                if (leaving) return;
+                delete form.dataset.busy;
+                if (btn) { btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.innerHTML = label; }
+            });
+    });
     // header shadow once the page scrolls
     var hdr = document.getElementById('hdr');
     var onScroll = function () { hdr.classList.toggle('scrolled', window.scrollY > 8); };

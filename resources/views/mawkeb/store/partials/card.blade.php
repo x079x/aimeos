@@ -18,7 +18,7 @@
             @if($p['has_options'] || $p['has_tiers'])
                 <a class="quick" href="{{ $url }}#order" aria-label="اطلب {{ $p['name'] }}">@include('mawkeb.partials.icon', ['name' => 'plus'])<span>اطلب الآن</span></a>
             @else
-                <form method="post" action="{{ route('mawkeb.store.cart.add', ['locale' => 'ar', 'site' => $code]) }}">@csrf
+                <form method="post" action="{{ route('mawkeb.store.cart.add', ['locale' => 'ar', 'site' => $code]) }}" data-ajax="cart">@csrf
                     <input type="hidden" name="product" value="{{ $p['id'] }}">
                     <button class="quick" type="submit" aria-label="أضف {{ $p['name'] }} إلى السلة">@include('mawkeb.partials.icon', ['name' => 'plus'])<span>أضف للسلة</span></button>
                 </form>

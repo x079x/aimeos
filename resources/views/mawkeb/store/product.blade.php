@@ -66,7 +66,8 @@
                 </div>
             @endif
 
-            <form id="buy-form" method="post" action="{{ $inline ? route('mawkeb.store.quick', $params + ['id' => $product['id']]) : route('mawkeb.store.cart.add', $params) }}" novalidate>@csrf
+            <form id="buy-form" method="post" action="{{ $inline ? route('mawkeb.store.quick', $params + ['id' => $product['id']]) : route('mawkeb.store.cart.add', $params) }}" data-ajax="{{ $inline ? 'order' : 'cart' }}" novalidate>@csrf
+                @unless($inline)<div data-alert-slot></div>@endunless
                 <input type="hidden" name="product" value="{{ $product['id'] }}">
                 <input type="hidden" name="token" value="{{ $token }}">
 
@@ -88,14 +89,14 @@
 
                 @foreach(['size' => 'المقاس', 'color' => 'اللون'] as $type => $label)
                     @if(count($product['options'][$type]))
-                        <div class="opt-group">
+                        <div class="opt-group @error($type) has-err @enderror">
                             <b id="lbl-{{ $type }}">{{ $label }}</b>
                             <div class="opts" role="radiogroup" aria-labelledby="lbl-{{ $type }}">
                                 @foreach($product['options'][$type] as $o)
                                     <label class="opt"><input type="radio" name="{{ $type }}" value="{{ $o['id'] }}" required @checked(old($type) === $o['id'] || (count($product['options'][$type]) === 1))><span>@if($o['hex'])<i style="background:{{ $o['hex'] }}"></i>@endif{{ $o['label'] }}</span></label>
                                 @endforeach
                             </div>
-                            @error($type)<div class="err" style="color:var(--bad);font-weight:700;font-size:14px;margin-top:6px">{{ $message }}</div>@enderror
+                            @error($type)<p class="err">{{ $message }}</p>@enderror
                         </div>
                     @endif
                 @endforeach
@@ -116,7 +117,7 @@
                     <section class="order-box" id="order" aria-labelledby="order-title">
                         <h2 id="order-title">اطلب الآن، والدفع عند الاستلام</h2>
                         <p class="sub">اكتب بياناتك وسنتواصل معك لتأكيد الطلب.</p>
-                        @if($errors->has('checkout'))<div class="alert" role="alert">{{ $errors->first('checkout') }}</div>@endif
+                        <div data-alert-slot>@if($errors->has('checkout') || $errors->has('qty'))<div class="alert" role="alert">{{ $errors->first('checkout') ?: $errors->first('qty') }}</div>@endif</div>
                         <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
                         <div class="field @error('name') has-err @enderror"><label for="name">الاسم الكامل</label><input id="name" name="name" autocomplete="name" required maxlength="80" value="{{ old('name') }}">@error('name')<div class="err">{{ $message }}</div>@enderror</div>
                         <div class="field @error('phone') has-err @enderror"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="20" value="{{ old('phone') }}">@error('phone')<div class="err">{{ $message }}</div>@enderror</div>
@@ -156,7 +157,7 @@
                 @endif
             </form>
             @if($inline)
-                <form id="cart-form" method="post" action="{{ route('mawkeb.store.cart.add', $params) }}" hidden>@csrf<input type="hidden" name="product" value="{{ $product['id'] }}"></form>
+                <form id="cart-form" method="post" action="{{ route('mawkeb.store.cart.add', $params) }}" data-ajax="cart" hidden>@csrf<input type="hidden" name="product" value="{{ $product['id'] }}"></form>
             @endif
 
             @if($product['description'])
@@ -288,14 +289,10 @@
     // copy chosen options into the secondary "add to cart" form
     var cart = document.getElementById('cart-form');
     if (cart) cart.addEventListener('submit', function () {
-        ['size', 'color'].forEach(function (n) { var c = document.querySelector('input[name=' + n + ']:checked'); if (c) { var h = document.createElement('input'); h.type = 'hidden'; h.name = n; h.value = c.value; cart.appendChild(h); } });
-        var h = document.createElement('input'); h.type = 'hidden'; h.name = 'qty'; h.value = qty.value; cart.appendChild(h);
-    });
-    var form = document.getElementById('buy-form'), submit = document.getElementById('order-submit');
-    if (form && submit) form.addEventListener('submit', function (e) {
-        if (e.submitter && e.submitter.form !== form) return;
-        if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
-        submit.disabled = true; submit.textContent = 'جاري تأكيد طلبك…';
+        cart.querySelectorAll('[data-copy]').forEach(function (h) { h.remove(); });
+        var add = function (n, v) { var h = document.createElement('input'); h.type = 'hidden'; h.name = n; h.value = v; h.dataset.copy = '1'; cart.appendChild(h); };
+        ['size', 'color'].forEach(function (n) { var c = document.querySelector('#buy-form input[name=' + n + ']:checked'); if (c) add(n, c.value); });
+        add('qty', qty.value);
     });
     // mobile buy bar: visible once the buy area has scrolled away, hidden while the order form is on screen
     var bar = document.querySelector('.buybar'), anchor = document.getElementById('buy-form');
@@ -303,7 +300,7 @@
         var past = false, formVisible = false, box = document.getElementById('order');
         var sync = function () { bar.classList.toggle('show', past && !formVisible); };
         new IntersectionObserver(function (e) { past = !e[0].isIntersecting && e[0].boundingClientRect.top < 0; sync(); }).observe(document.querySelector('.pdp h1'));
-        if (box) new IntersectionObserver(function (e) { formVisible = e[0].isIntersecting; sync(); }, {threshold: .15}).observe(box);
+        if (box) new IntersectionObserver(function (e) { formVisible = e[0].isIntersecting; sync(); }, {threshold: 0}).observe(box);
     } else if (bar) { bar.classList.add('show'); }
     var cd = document.querySelector('.countdown');
     if (cd) {

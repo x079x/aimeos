@@ -75,6 +75,11 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   product gallery with thumbnails and full-screen zoom, mobile buy bar that hides near the
   order form, collapsible footer. Checked locally on mobile and desktop: add to cart, checkout,
   product-page order (2-piece offer 180 + 20 delivery = 200).
+- AJAX forms (progressive enhancement, plain posts still work): add to cart and drawer
+  quantity steppers refresh the cart drawer without reloading; product-page order and checkout
+  show every missing/invalid field inline in red (options, name, phone, region, city, address),
+  with a summary line, scroll to the first error and a fresh one-time checkout token on each
+  failure. Quick order now validates options + customer fields before touching the basket.
 - Demo store `sadeem` (fictional fashion brand "سديم", 17 products, 6 categories) is seeded
   through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
   hosts to be allowed in the agent's network settings.

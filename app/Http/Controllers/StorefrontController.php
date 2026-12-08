@@ -22,6 +22,45 @@ class StorefrontController extends Controller
         return response()->view('mawkeb.store.'.$name, $data + ['siteItem' => Storefront::site()]);
     }
 
+    /**
+     * Failure answer for both plain form posts (redirect back with errors) and AJAX posts
+     * (422 JSON with per-field messages and a fresh one-time checkout token).
+     */
+    private function fail(Request $request, string $backUrl, array $errors, bool $withToken = false)
+    {
+        $errors = array_map(fn ($m) => array_values((array) $m), $errors);
+        if ($request->expectsJson()) {
+            $body = ['message' => collect($errors)->flatten()->first(), 'errors' => $errors];
+            if ($withToken) { $body['token'] = $this->token($request); }
+            return response()->json($body, 422);
+        }
+        return redirect($backUrl)->withInput()->withErrors($errors);
+    }
+
+    private function go(Request $request, string $url, array $extra = [])
+    {
+        return $request->expectsJson() ? response()->json(['ok' => true, 'redirect' => $url] + $extra) : redirect($url);
+    }
+
+    private function customerValidator(Request $request)
+    {
+        return validator($request->all(), [
+            'name' => ['required', 'string', 'min:2', 'max:80'],
+            'phone' => ['required', 'string', 'regex:/^\+?[0-9٠-٩][0-9٠-٩ \-]{7,18}$/u'],
+            'region' => ['required', 'string', 'regex:/^(PS|IL):[A-Z]{3,9}$/'],
+            'city' => ['required', 'string', 'min:2', 'max:60'],
+            'address' => ['required', 'string', 'min:3', 'max:160'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'name.required' => 'اكتب اسمك.', 'name.min' => 'اكتب اسمك كاملاً.',
+            'phone.required' => 'اكتب رقم هاتفك.', 'phone.regex' => 'رقم الهاتف غير صحيح. مثال: 0599123456',
+            'region.required' => 'اختر منطقتك.', 'region.regex' => 'اختر منطقتك من القائمة.',
+            'city.required' => 'اكتب المدينة أو البلدة.', 'city.min' => 'اكتب اسم المدينة أو البلدة.',
+            'address.required' => 'اكتب العنوان بالتفصيل.', 'address.min' => 'اكتب العنوان بتفصيل أكثر.',
+            'name.max' => 'الاسم طويل جداً.', 'city.max' => 'اسم المدينة طويل جداً.', 'address.max' => 'العنوان طويل جداً.', 'notes.max' => 'الملاحظات طويلة جداً.',
+        ]);
+    }
+
     private function token(Request $request): string
     {
         $token = Str::random(40);
@@ -55,14 +94,19 @@ class StorefrontController extends Controller
     private function chosenOptions(array $product, Request $request): array
     {
         $config = [];
+        $missing = [];
         foreach (['size' => 'المقاس', 'color' => 'اللون'] as $type => $label) {
             $values = $product['options'][$type] ?? [];
             if (!$values) { continue; }
             $match = collect($values)->firstWhere('id', (string) $request->input($type, ''));
             if (!$match) {
-                throw \Illuminate\Validation\ValidationException::withMessages([$type => 'اختر '.$label.'.']);
+                $missing[$type] = 'اختر '.$label.'.';
+                continue;
             }
             $config[$match['id']] = 1;
+        }
+        if (!empty($missing)) {
+            throw \Illuminate\Validation\ValidationException::withMessages($missing);
         }
         return $config;
     }
@@ -74,21 +118,31 @@ class StorefrontController extends Controller
         abort_unless($product, 404);
         $productUrl = route('mawkeb.store.product', ['locale' => $locale, 'site' => $site, 'id' => $product['id'], 'slug' => $product['slug']]);
         if (!$product['in_stock']) {
-            return back()->withErrors(['cart' => 'نفدت كمية هذا المنتج.']);
+            return $this->fail($request, url()->previous(), ['cart' => 'نفدت كمية هذا المنتج.']);
         }
         try {
             $config = $this->chosenOptions($product, $request);
         } catch (\Illuminate\Validation\ValidationException $e) {
+            if ($request->expectsJson()) {
+                return $this->fail($request, $productUrl, $e->errors() + ['cart' => 'اختر المقاس واللون أولاً.']);
+            }
             return redirect($productUrl.'#order')->withErrors(['cart' => 'اختر المقاس واللون أولاً.']);
         }
         try {
             \Aimeos\Controller\Frontend::create(Storefront::context(), 'basket')
                 ->addProduct($product['item'], (float) ($data['qty'] ?? 1), [], $config)->save();
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
-            return back()->withErrors(['cart' => 'تعذّر إضافة المنتج: الكمية المطلوبة غير متوفرة.']);
+            return $this->fail($request, url()->previous(), ['cart' => 'تعذّر إضافة المنتج: الكمية المطلوبة غير متوفرة.']);
         }
         if (!empty($data['buy'])) {
-            return redirect()->route('mawkeb.store.checkout', ['locale' => $locale, 'site' => $site]);
+            return $this->go($request, route('mawkeb.store.checkout', ['locale' => $locale, 'site' => $site]));
+        }
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'count' => Storefront::basketCount(),
+                'drawer' => view('mawkeb.store.partials.cart-drawer', ['site' => Storefront::site(), 'added' => $product['name']])->render(),
+            ]);
         }
         return back()->with('cart_added', $product['name']);
     }
@@ -105,7 +159,14 @@ class StorefrontController extends Controller
             }
             $basket->save();
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
-            return back()->withErrors(['cart' => 'الكمية المطلوبة غير متوفرة.']);
+            return $this->fail($request, url()->previous(), ['cart' => 'الكمية المطلوبة غير متوفرة.']);
+        }
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'count' => Storefront::basketCount(),
+                'drawer' => view('mawkeb.store.partials.cart-drawer', ['site' => Storefront::site(), 'added' => null])->render(),
+            ]);
         }
         return back();
     }
@@ -135,18 +196,25 @@ class StorefrontController extends Controller
         $back = route('mawkeb.store.product', ['locale' => $locale, 'site' => $site, 'id' => $product['id'], 'slug' => $product['slug']]).'#order';
         $qty = max(1, min(50, (int) $request->input('qty', 1)));
         if (!$product['in_stock']) {
-            return redirect($back)->withInput()->withErrors(['checkout' => 'نفدت كمية هذا المنتج.']);
+            return $this->fail($request, $back, ['checkout' => 'نفدت كمية هذا المنتج.'], true);
         }
+        $errors = [];
         try {
             $config = $this->chosenOptions($product, $request);
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return redirect($back)->withInput()->withErrors($e->errors());
+            $errors = $e->errors();
+        }
+        if (!$request->filled('website')) {
+            $errors += $this->customerValidator($request)->errors()->toArray();
+        }
+        if ($errors) {
+            return $this->fail($request, $back, $errors, true);
         }
         $basket = \Aimeos\Controller\Frontend::create(Storefront::context(), 'basket');
         try {
             $basket->clear()->addProduct($product['item'], (float) $qty, [], $config)->save();
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
-            return redirect($back)->withInput()->withErrors(['checkout' => 'الكمية المطلوبة غير متوفرة حالياً.']);
+            return $this->fail($request, $back, ['qty' => 'الكمية المطلوبة غير متوفرة حالياً. قلّل الكمية وحاول مرة أخرى.'], true);
         }
         return $this->submit($request, $locale, $site, $back);
     }
@@ -155,37 +223,27 @@ class StorefrontController extends Controller
     {
         $params = ['locale' => $locale, 'site' => $site];
         if ($request->filled('website')) { // honeypot: humans never see this field
-            return redirect($backUrl);
+            return $this->go($request, $backUrl);
         }
         $expected = $request->session()->pull('mawkeb_checkout_token');
         if ($expected === null || !hash_equals($expected, (string) $request->input('token'))) {
             if ($request->session()->has('mawkeb_last_order')) {
-                return redirect()->route('mawkeb.store.thanks', $params);
+                return $this->go($request, route('mawkeb.store.thanks', $params));
             }
-            return redirect($backUrl)->withInput()->withErrors(['checkout' => 'انتهت صلاحية الصفحة. راجع طلبك واضغط تأكيد مرة أخرى.']);
+            return $this->fail($request, $backUrl, ['checkout' => 'انتهت صلاحية الصفحة. راجع طلبك واضغط تأكيد مرة أخرى.'], true);
         }
-        $validator = validator($request->all(), [
-            'name' => ['required', 'string', 'min:2', 'max:80'],
-            'phone' => ['required', 'string', 'regex:/^\+?[0-9٠-٩][0-9٠-٩ \-]{7,18}$/u'],
-            'region' => ['required', 'string', 'regex:/^(PS|IL):[A-Z]{3,9}$/'],
-            'city' => ['required', 'string', 'min:2', 'max:60'],
-            'address' => ['required', 'string', 'min:3', 'max:160'],
-            'notes' => ['nullable', 'string', 'max:500'],
-        ], [
-            'name.required' => 'اكتب اسمك.', 'phone.required' => 'اكتب رقم هاتفك.', 'phone.regex' => 'رقم الهاتف غير صحيح.',
-            'region.required' => 'اختر منطقتك.', 'city.required' => 'اكتب المدينة أو البلدة.', 'address.required' => 'اكتب العنوان بالتفصيل.',
-        ]);
+        $validator = $this->customerValidator($request);
         if ($validator->fails()) {
-            return redirect($backUrl)->withInput()->withErrors($validator);
+            return $this->fail($request, $backUrl, $validator->errors()->toArray(), true);
         }
         $data = $validator->validated();
         [$country, $state] = explode(':', $data['region']);
         $zone = DeliveryRegion::code($country, $state);
         $zones = Storefront::zones();
         $cod = Storefront::codService();
-        $fail = fn (string $msg) => redirect($backUrl)->withInput()->withErrors(['checkout' => $msg]);
+        $fail = fn (string $msg, string $field = 'checkout') => $this->fail($request, $backUrl, [$field => $msg], true);
         if (!$zone || !isset($zones[$zone])) {
-            return $fail('هذا المتجر لا يوصّل إلى منطقتك حالياً.');
+            return $fail('هذا المتجر لا يوصّل إلى منطقتك حالياً. اختر منطقة أخرى.', 'region');
         }
         if (!$cod) {
             return $fail('هذا المتجر لا يستقبل الطلبات حالياً.');
@@ -231,7 +289,7 @@ class StorefrontController extends Controller
             'products' => collect($order->getProducts())->map(fn ($p) => ['id' => (string) $p->getProductId(), 'name' => $p->getName(), 'qty' => (int) $p->getQuantity(), 'price' => (float) $p->getPrice()->getValue()])->values()->all(),
             'tracked' => false,
         ]);
-        return redirect()->route('mawkeb.store.thanks', $params);
+        return $this->go($request, route('mawkeb.store.thanks', $params));
     }
 
     public function thanks(Request $request, string $locale, string $site)
