@@ -37,5 +37,13 @@ class Handler extends ExceptionHandler
         $this->reportable(function (Throwable $e) {
             //
         });
+
+        // Unknown or suspended store codes: a friendly 404 instead of an Aimeos 500.
+        $this->renderable(function (\Aimeos\MShop\Exception $e, $request) {
+            if (!$request->expectsJson() && $e->getCode() === 404 && $request->route('site') !== null) {
+                return response()->view('mawkeb.store-unavailable', [], 404);
+            }
+        });
+        $this->dontReport[] = \Aimeos\MShop\Locale\Exception::class;
     }
 }

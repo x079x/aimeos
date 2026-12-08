@@ -38,8 +38,12 @@
     <div class="notice ok" role="status"><span><b>تم تأكيد حسابك.</b>صار بإمكانك إدارة منتجاتك وطلباتك.</span></div>
 @endif
 
-@if(!$hasSite)
+@if(!empty($suspended))
+    <div class="notice bad"><span><b>متجرك موقوف مؤقتاً.</b>لا يستقبل المتجر زواراً أو طلبات حالياً. تواصل مع فريق موكب لمعرفة التفاصيل.</span></div>
+@elseif(!$hasSite && !$user->superuser)
     <div class="notice bad"><span><b>لا يوجد متجر مرتبط بهذا الحساب.</b>تواصل مع فريق موكب لربط حسابك بمتجر.</span></div>
+@elseif(!$hasSite && $user->superuser)
+    <div class="notice ok"><span><b>حساب إدارة المنصة.</b>تابع المتاجر والطلبات والشحنات من إدارة المنصة.</span><a class="btn small" href="{{ route('mawkeb.platform') }}">إدارة المنصة</a></div>
 @elseif(!$verified)
     <div class="notice warn">
         <span><b>خطوة واحدة قبل البدء: تأكيد الحساب</b>إدارة المنتجات والطلبات تفتح بعد تأكيد بريدك الإلكتروني.</span>

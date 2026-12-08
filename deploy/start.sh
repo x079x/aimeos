@@ -27,6 +27,7 @@ done
 php artisan aimeos:setup
 php artisan mawkeb:locale
 php artisan mawkeb:repair-groups || echo 'WARNING: MawkeB group link repair failed'
+php artisan mawkeb:platform-admins || echo 'WARNING: MawkeB platform admin grant failed'
 # One-time regeneration of product previews after the storefront switched to square crops.
 if [ -d /data ] && [ ! -f /data/.media-previews-v2 ]; then
   (runuser -u www-data -- php artisan aimeos:jobs media/scale && touch /data/.media-previews-v2) || echo 'WARNING: MawkeB media rescale failed'

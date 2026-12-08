@@ -51,7 +51,9 @@ if( $conf['prefix'] )
 
 Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     $user = $request->user();
-    $site = \Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('siteid', (string) $user->siteid)->where('status', 1)->first();
+    $anySite = \Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('siteid', (string) $user->siteid)->first();
+    $suspended = $anySite && (int) $anySite->status !== 1;
+    $site = $suspended ? null : $anySite;
     $code = $site->code ?? 'default';
     $params = ['locale' => 'ar', 'site' => $code];
     $verified = $user->hasVerifiedEmail();
@@ -77,7 +79,7 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
         'user' => $user, 'verified' => $verified, 'hasSite' => $hasSite,
         'storeCode' => $code,
         'siteLabel' => $site->label ?? 'متاجر موكب',
-        'counts' => $counts, 'setup' => $setup, 'site' => $site, 'active' => 'dashboard',
+        'counts' => $counts, 'setup' => $setup, 'site' => $site, 'active' => 'dashboard', 'suspended' => $suspended,
         'storeUrl' => route('aimeos_home', $params),
         'adminUrl' => url('/admin/'.rawurlencode($code).'/jqadm/search/dashboard'),
         'logoutUrl' => route('logout', $params),
@@ -85,20 +87,15 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     ]);
 })->middleware('auth')->name('mawkeb.dashboard');
 
-Route::get('/merchant/platform', function (\Illuminate\Http\Request $request) {
-    abort_unless($request->user()->superuser && $request->user()->hasVerifiedEmail(), 403);
-    $stores = \Illuminate\Support\Facades\DB::table('mshop_locale_site as site')
-        ->select('site.label', 'site.code', 'site.status')
-        ->selectSub(\Illuminate\Support\Facades\DB::table('users')->selectRaw('count(*)')->whereColumn('siteid','site.siteid'), 'accounts')
-        ->selectSub(\Illuminate\Support\Facades\DB::table('users')->selectRaw('count(*)')->whereColumn('siteid','site.siteid')->whereNotNull('email_verified_at'), 'verified_accounts')
-        ->selectSub(\Illuminate\Support\Facades\DB::table('mshop_product')->selectRaw('count(*)')->whereColumn('siteid', 'site.siteid'), 'products')
-        ->selectSub(\Illuminate\Support\Facades\DB::table('mshop_order')->selectRaw('count(*)')->whereColumn('siteid', 'site.siteid'), 'orders')
-        ->when($request->filled('q'), function ($query) use ($request) {
-            $q = substr((string)$request->query('q'),0,100);
-            $query->where(fn($scope)=>$scope->where('site.label','ilike','%'.$q.'%')->orWhere('site.code','ilike','%'.$q.'%'));
-        })->orderBy('site.id')->paginate(25)->withQueryString();
-    return response()->view('mawkeb.platform', compact('stores'))->header('Cache-Control','private, no-store');
-})->middleware('auth')->name('mawkeb.platform');
+Route::middleware('auth')->prefix('merchant/platform')->group(function () {
+    $platform = \App\Http\Controllers\MawkebPlatformController::class;
+    Route::get('/', [$platform, 'overview'])->name('mawkeb.platform');
+    Route::get('stores', [$platform, 'stores'])->name('mawkeb.platform.stores');
+    Route::get('stores/{id}', [$platform, 'store'])->whereNumber('id')->name('mawkeb.platform.store');
+    Route::post('stores/{id}/status', [$platform, 'setStatus'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.platform.store.status');
+    Route::get('shipments', [$platform, 'shipments'])->name('mawkeb.platform.shipments');
+    Route::get('audit', [$platform, 'audit_log'])->name('mawkeb.platform.audit');
+});
 
 Route::middleware('auth')->prefix('merchant')->group(function () {
     Route::patch('settings/services', [\App\Http\Controllers\MawkebMerchantController::class, 'updateServices'])->name('mawkeb.services.update');

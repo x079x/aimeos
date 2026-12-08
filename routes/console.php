@@ -85,6 +85,7 @@ Artisan::command('mawkeb:shipments {--limit=20}', function () {
     if (!\Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments')) {
         return;
     }
+    \Illuminate\Support\Facades\Cache::put('mawkeb:worker:last', now()->toIso8601String(), now()->addDay());
     $carrier = \App\Logistics\ShipmentOutbox::carrier();
     $activated = \App\Logistics\ShipmentOutbox::activate($carrier);
     $calls = \App\Logistics\ShipmentOutbox::process($carrier, max(1, (int) $this->option('limit')));
@@ -116,3 +117,19 @@ Artisan::command('mawkeb:repair-groups', function () {
     }
     $this->info("MAWKEB group links repaired: {$fixed}");
 })->purpose('Repair merchant group links stored by code instead of group ID');
+
+Artisan::command('mawkeb:platform-admins', function () {
+    // Grants platform-administrator rights to the verified accounts listed in MAWKEB_PLATFORM_ADMINS
+    // (comma separated e-mails). Never removes rights automatically; every grant is audited.
+    $emails = array_filter(array_map(fn ($e) => strtolower(trim($e)), explode(',', (string) env('MAWKEB_PLATFORM_ADMINS', ''))));
+    foreach ($emails as $email) {
+        $user = \App\Models\User::whereRaw('lower(email) = ?', [$email])->whereNotNull('email_verified_at')->first();
+        if (!$user || $user->superuser) { continue; }
+        $user->forceFill(['superuser' => 1])->save();
+        if (\Illuminate\Support\Facades\Schema::hasTable('mawkeb_audit_log')) {
+            \Illuminate\Support\Facades\DB::table('mawkeb_audit_log')->insert(['actor_email' => 'system:MAWKEB_PLATFORM_ADMINS', 'action' => 'user.grant_platform_admin',
+                'target_type' => 'user', 'target_id' => (string) $user->id, 'data' => json_encode(['email' => $user->email]), 'created_at' => now()]);
+        }
+        $this->info('MAWKEB platform admin granted: user '.$user->id);
+    }
+})->purpose('Grant platform admin rights to verified users listed in MAWKEB_PLATFORM_ADMINS');
