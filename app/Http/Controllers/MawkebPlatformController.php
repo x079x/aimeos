@@ -72,7 +72,7 @@ class MawkebPlatformController extends Controller
     private function storeQuery()
     {
         return $this->merchantStores()
-            ->leftJoin('users as owner', 'owner.id', '=', DB::raw('(select min(u.id) from users u where u.siteid = site.siteid and u.superuser = 0)'))
+            ->leftJoin('users as owner', 'owner.id', '=', DB::raw('(select min(u.id) from users u where u.siteid = site.siteid)'))
             ->select('site.id', 'site.siteid', 'site.code', 'site.label', 'site.status', 'site.ctime',
                 'owner.id as owner_id', 'owner.name as owner_name', 'owner.email as owner_email', 'owner.mobile as owner_mobile', 'owner.email_verified_at')
             ->selectSub(DB::table('mshop_product')->selectRaw('count(*)')->whereColumn('mshop_product.siteid', 'site.siteid'), 'products')
