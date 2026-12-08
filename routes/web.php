@@ -104,6 +104,8 @@ Route::middleware('auth')->prefix('merchant')->group(function () {
     Route::patch('settings/services', [\App\Http\Controllers\MawkebMerchantController::class, 'updateServices'])->name('mawkeb.services.update');
     Route::patch('orders/{id}/delivery', [\App\Http\Controllers\MawkebMerchantController::class, 'updateDelivery'])->whereNumber('id')->name('mawkeb.orders.delivery');
     Route::get('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'settings'])->name('mawkeb.settings');
+    Route::get('appearance', [\App\Http\Controllers\MawkebMerchantController::class, 'appearance'])->name('mawkeb.appearance');
+    Route::post('appearance', [\App\Http\Controllers\MawkebMerchantController::class, 'updateAppearance'])->middleware('throttle:20,1')->name('mawkeb.appearance.update');
     Route::patch('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'updateSettings'])->name('mawkeb.settings.update');
     Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
     Route::get('products/create', [\App\Http\Controllers\MawkebMerchantController::class, 'createProduct'])->name('mawkeb.products.create');

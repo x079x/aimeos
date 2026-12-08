@@ -8,7 +8,8 @@
         'dashboard' => ['الرئيسية', 'home', route('mawkeb.dashboard')],
         'orders' => ['الطلبات', 'cart', route('mawkeb.orders')],
         'products' => ['المنتجات', 'box', route('mawkeb.products')],
-        'settings' => ['التوصيل والإعدادات', 'gear', route('mawkeb.settings')],
+        'appearance' => ['تصميم المتجر', 'store', route('mawkeb.appearance')],
+        'settings' => ['التوصيل والدفع', 'truck', route('mawkeb.settings')],
     ];
     $mkLocked = !($mkUser->hasVerifiedEmail() ?? false);
 @endphp
@@ -21,7 +22,7 @@
 <title>@yield('title') | متاجر موكب</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
-<link rel="stylesheet" href="{{ asset('mawkeb/merchant.css') }}?v=3">
+<link rel="stylesheet" href="{{ asset('mawkeb/merchant.css') }}?v=4">
 </head>
 <body>
 @if(session('success'))<div class="flash" role="status">{{ session('success') }}</div>@endif
@@ -33,7 +34,7 @@
                 <a href="{{ $href }}" @if($mkActive === $key) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ $label }}</a>
             @endif
         @endforeach
-        <a href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'store'])عرض متجري</a>
+        <a href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'external'])عرض متجري</a>
         @if($mkUser->superuser)
             <div class="sep"></div>
             <a href="{{ route('mawkeb.platform') }}" @if($mkActive === 'platform') aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => 'shield'])إدارة المنصة</a>
@@ -66,9 +67,8 @@
 
 <nav class="tabbar" aria-label="التنقل">
     @foreach($mkNav as $key => [$label, $icon, $href])
-        <a href="{{ $mkLocked && $key !== 'dashboard' ? route('mawkeb.dashboard') : $href }}" @if($mkActive === $key) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ $key === 'settings' ? 'الإعدادات' : $label }}</a>
+        <a href="{{ $mkLocked && $key !== 'dashboard' ? route('mawkeb.dashboard') : $href }}" @if($mkActive === $key) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ ['settings' => 'التوصيل', 'appearance' => 'التصميم'][$key] ?? $label }}</a>
     @endforeach
-    <a href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'store'])متجري</a>
 </nav>
 @stack('scripts')
 </body>

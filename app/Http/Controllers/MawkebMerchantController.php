@@ -131,6 +131,87 @@ class MawkebMerchantController extends Controller
         return redirect()->route('mawkeb.settings')->with('success','تم حفظ إعدادات المتجر.');
     }
 
+    public function appearance(Request $request)
+    {
+        $site = $this->site($request);
+        $context = app('aimeos.context')->get(false);
+        $item = \Aimeos\MShop::create($context, 'locale/site')->get((string) $site->id);
+        abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+        return view('mawkeb.appearance', [
+            'site' => $site, 'item' => $item, 'brand' => \App\Support\StoreBrand::from($item),
+            'logo' => $item->getLogo() ? \App\Support\StoreBrand::mediaUrl($item->getLogo()) : null,
+            'active' => 'appearance',
+        ]);
+    }
+
+    public function updateAppearance(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'label' => ['required', 'string', 'max:100'],
+            'primary' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'tagline' => ['nullable', 'string', 'max:120'],
+            'announcement' => ['nullable', 'string', 'max:140'],
+            'about' => ['nullable', 'string', 'max:1200'],
+            'whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 \-]{8,18}$/'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 \-]{8,18}$/'],
+            'instagram' => ['nullable', 'string', 'max:120'],
+            'facebook' => ['nullable', 'string', 'max:120'],
+            'tiktok' => ['nullable', 'string', 'max:120'],
+            'shipping_policy' => ['nullable', 'string', 'max:3000'],
+            'return_policy' => ['nullable', 'string', 'max:3000'],
+            'seo_title' => ['nullable', 'string', 'max:70'],
+            'seo_description' => ['nullable', 'string', 'max:160'],
+            'logo' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:1024', 'dimensions:max_width=2000,max_height=2000'],
+            'banner' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:3072', 'dimensions:min_width=800,max_width=4000,max_height=4000'],
+            'remove_logo' => ['nullable', 'in:1'],
+            'remove_banner' => ['nullable', 'in:1'],
+        ], [
+            'banner.dimensions' => 'صورة الغلاف يجب أن يكون عرضها 800 بكسل على الأقل.',
+            'whatsapp.regex' => 'رقم واتساب غير صحيح.', 'phone.regex' => 'رقم الهاتف غير صحيح.',
+        ]);
+        foreach (['instagram', 'facebook', 'tiktok'] as $key) {
+            if (!empty($data[$key]) && \App\Support\StoreBrand::handle($data[$key]) === '') {
+                throw \Illuminate\Validation\ValidationException::withMessages([$key => 'اكتب اسم الحساب فقط، مثل: mystore']);
+            }
+        }
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'locale/site');
+        $item = $manager->get((string) $site->id);
+        abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+
+        $config = $item->getConfig();
+        $brand = (array) ($config['mawkeb'] ?? []);
+        foreach (['tagline', 'announcement', 'about', 'shipping_policy', 'return_policy', 'seo_title', 'seo_description'] as $key) {
+            $brand[$key] = trim(strip_tags((string) ($data[$key] ?? '')));
+        }
+        $brand['primary'] = strtolower($data['primary']);
+        $brand['whatsapp'] = \App\Support\StoreBrand::phone($data['whatsapp'] ?? '');
+        $brand['phone'] = \App\Support\StoreBrand::phone($data['phone'] ?? '');
+        foreach (['instagram', 'facebook', 'tiktok'] as $key) {
+            $brand[$key] = \App\Support\StoreBrand::handle($data[$key] ?? '');
+        }
+        $fs = $context->fs('fs-media');
+        $store = function ($file, string $name) use ($fs, $site) {
+            $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$file->getMimeType()] ?? 'jpg';
+            $path = rtrim((string) $site->siteid, '.').'d/brand/'.$name.'-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(10)).'.'.$ext;
+            $fs->write($path, file_get_contents($file->getRealPath()));
+            return $path;
+        };
+        if (!empty($data['remove_banner'])) { $brand['banner'] = ''; }
+        if ($request->file('banner')) { $brand['banner'] = $store($request->file('banner'), 'banner'); }
+        if (!empty($data['remove_logo'])) { $item->setLogos([])->setIcon(''); }
+        if ($request->file('logo')) {
+            $path = $store($request->file('logo'), 'logo');
+            $item->setLogo($path)->setIcon($path);
+        }
+        $config['mawkeb'] = $brand;
+        $manager->save($item->setLabel(strip_tags($data['label']))->setConfig($config));
+        $context->cache()->deleteByTags(['locale', 'site', 'product', 'catalog']);
+        return redirect()->route('mawkeb.appearance')->with('success', 'تم حفظ تصميم المتجر.');
+    }
+
     public function products(Request $request)
     {
         $site = $this->site($request);

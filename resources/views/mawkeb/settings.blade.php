@@ -1,5 +1,5 @@
 @extends('layouts.merchant')
-@section('title', 'التوصيل والإعدادات')
+@section('title', 'التوصيل والدفع')
 @section('content')
 @php
     $zoneHelp = [
@@ -10,7 +10,7 @@
     $fee = fn ($item) => $item?->getRefItems('price', 'default', 'default', false)->first()?->getCosts();
     $isOn = fn ($code, $item) => old('service_form') ? (bool) old('enabled.'.$code) : ($item?->getStatus() == 1);
 @endphp
-<div class="page-head"><div><h1>التوصيل والإعدادات</h1><p>حدّد أين توصّل وكم يدفع الزبون للتوصيل.</p></div></div>
+<div class="page-head"><div><h1>التوصيل والدفع</h1><p>حدّد أين توصّل وكم يدفع الزبون للتوصيل.</p></div></div>
 
 @if($errors->any())<div class="notice bad" role="alert"><span><b>لم يتم الحفظ.</b>{{ $errors->first() }}</span></div>@endif
 
@@ -44,21 +44,11 @@
     </form>
 
     <div class="stack">
-        <form class="panel" method="post" action="{{ route('mawkeb.settings.update') }}">@csrf @method('PATCH')
-            <h2>المتجر</h2>
-            <div class="field" style="margin-top:12px">
-                <label for="label">اسم المتجر</label>
-                <input id="label" name="label" maxlength="100" required value="{{ old('label', $site->label) }}">
-                @error('label')<p class="error">{{ $message }}</p>@enderror
-                <p class="help">يظهر لزبائنك في أعلى المتجر.</p>
-            </div>
-            <div class="field">
-                <label for="code">رابط المتجر</label>
-                <input id="code" dir="ltr" readonly value="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $site->code]) }}">
-                <p class="help">الرابط ثابت حتى لا تتعطل الروابط التي شاركتها.</p>
-            </div>
-            <button class="btn dark" type="submit">حفظ</button>
-        </form>
+        <section class="panel">
+            <h2>اسم المتجر وشكله</h2>
+            <p class="sub">الاسم والشعار واللون والتواصل والسياسات من صفحة تصميم المتجر.</p>
+            <a class="btn dark" href="{{ route('mawkeb.appearance') }}">تصميم المتجر</a>
+        </section>
         <section class="panel">
             <h2>اللغة والعملة</h2>
             <dl class="kv" style="margin-top:10px"><dt>اللغة</dt><dd>العربية</dd><dt>العملة</dt><dd>الشيكل ₪</dd></dl>
