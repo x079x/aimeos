@@ -7,7 +7,7 @@ use App\Support\OrderStatus;
 
 class MawkebMerchantController extends Controller
 {
-    private function site(Request $request): object
+    protected function site(Request $request): object
     {
         $user = $request->user();
         abort_unless($user && $user->hasVerifiedEmail(), 403);
@@ -115,7 +115,7 @@ class MawkebMerchantController extends Controller
         $site = $this->site($request);
         $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'service');
         $services = $this->services($manager, (string) $site->siteid);
-        return view('mawkeb.settings', ['site' => $site, 'services' => $services, 'options' => self::SERVICES, 'active' => 'settings']);
+        return view('mawkeb.settings', ['site' => $site, 'services' => $services, 'options' => self::SERVICES, 'active' => 'settings', 'settingsTab' => 'delivery']);
     }
 
     public function updateSettings(Request $request)
@@ -148,7 +148,7 @@ class MawkebMerchantController extends Controller
     {
         $site = $this->site($request);
         $data = $request->validate([
-            'label' => ['required', 'string', 'max:100'],
+            'label' => ['sometimes', 'required', 'string', 'max:100'],
             'primary' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'tagline' => ['nullable', 'string', 'max:120'],
             'announcement' => ['nullable', 'string', 'max:140'],
@@ -198,14 +198,16 @@ class MawkebMerchantController extends Controller
 
         $config = $item->getConfig();
         $brand = (array) ($config['mawkeb'] ?? []);
+        // Contact, policies and SEO moved to the settings pages; only update what this form sent.
         foreach (['tagline', 'announcement', 'about', 'shipping_policy', 'return_policy', 'seo_title', 'seo_description'] as $key) {
-            $brand[$key] = trim(strip_tags((string) ($data[$key] ?? '')));
+            if ($request->has($key)) { $brand[$key] = trim(strip_tags((string) ($data[$key] ?? ''))); }
         }
         $brand['primary'] = strtolower($data['primary']);
-        $brand['whatsapp'] = \App\Support\StoreBrand::phone($data['whatsapp'] ?? '');
-        $brand['phone'] = \App\Support\StoreBrand::phone($data['phone'] ?? '');
+        foreach (['whatsapp', 'phone'] as $key) {
+            if ($request->has($key)) { $brand[$key] = \App\Support\StoreBrand::phone($data[$key] ?? ''); }
+        }
         foreach (['instagram', 'facebook', 'tiktok'] as $key) {
-            $brand[$key] = \App\Support\StoreBrand::handle($data[$key] ?? '');
+            if ($request->has($key)) { $brand[$key] = \App\Support\StoreBrand::handle($data[$key] ?? ''); }
         }
         $fs = $context->fs('fs-media');
         $store = function ($file, string $name) use ($fs, $site) {
@@ -236,7 +238,8 @@ class MawkebMerchantController extends Controller
             $item->setLogo($path)->setIcon($path);
         }
         $config['mawkeb'] = $brand;
-        $manager->save($item->setLabel(strip_tags($data['label']))->setConfig($config));
+        if (isset($data['label'])) { $item->setLabel(strip_tags($data['label'])); }
+        $manager->save($item->setConfig($config));
         $context->cache()->deleteByTags(['locale', 'site', 'product', 'catalog']);
         return redirect()->route('mawkeb.appearance')->with('success', 'تم حفظ تصميم المتجر.');
     }

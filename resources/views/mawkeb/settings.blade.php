@@ -1,6 +1,6 @@
 @extends('layouts.merchant')
 @section('title', 'التوصيل والدفع')
-@section('content')
+@section('settings')
 @php
     $zoneHelp = [
         'mawkeb-westbank' => 'جنين، طوباس، طولكرم، نابلس، قلقيلية، سلفيت، رام الله والبيرة، أريحا، بيت لحم، الخليل',
@@ -10,11 +10,11 @@
     $fee = fn ($item) => $item?->getRefItems('price', 'default', 'default', false)->first()?->getCosts();
     $isOn = fn ($code, $item) => old('service_form') ? (bool) old('enabled.'.$code) : ($item?->getStatus() == 1);
 @endphp
-<div class="page-head"><div><h1>التوصيل والدفع</h1><p>حدّد أين توصّل وكم يدفع الزبون للتوصيل.</p></div></div>
+<div class="section-head"><h2>التوصيل والدفع</h2><p>حدّد أين توصّل وكم يدفع الزبون للتوصيل.</p></div>
 
 @if($errors->any())<div class="notice bad" role="alert"><span><b>لم يتم الحفظ.</b>{{ $errors->first() }}</span></div>@endif
 
-<div class="grid-2">
+<div class="stack">
     <form class="panel" method="post" action="{{ route('mawkeb.services.update') }}">@csrf @method('PATCH')
         <input type="hidden" name="service_form" value="1">
         <h2>الدفع ومناطق التوصيل</h2>
@@ -43,16 +43,10 @@
         <button class="btn" type="submit">حفظ إعدادات التوصيل</button>
     </form>
 
-    <div class="stack">
-        <section class="panel">
-            <h2>اسم المتجر وشكله</h2>
-            <p class="sub">الاسم والشعار واللون والتواصل والسياسات من صفحة تصميم المتجر.</p>
-            <a class="btn dark" href="{{ route('mawkeb.appearance') }}">تصميم المتجر</a>
-        </section>
-        <section class="panel">
-            <h2>اللغة والعملة</h2>
-            <dl class="kv" style="margin-top:10px"><dt>اللغة</dt><dd>العربية</dd><dt>العملة</dt><dd>الشيكل ₪</dd></dl>
-        </section>
-    </div>
+    <section class="panel">
+        <h2>اللغة والعملة</h2>
+        <p class="sub">ثابتة لكل متاجر موكب حالياً.</p>
+        <dl class="kv"><dt>اللغة</dt><dd>العربية</dd><dt>العملة</dt><dd>الشيكل ₪</dd><dt>طريقة الدفع</dt><dd>نقداً عند الاستلام</dd></dl>
+    </section>
 </div>
 @endsection

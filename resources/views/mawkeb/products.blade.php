@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-head">
     <div><h1>المنتجات</h1><p>{{ (int) $totals->published }} منشور في المتجر من أصل {{ (int) $totals->total }}</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{{ route('mawkeb.categories') }}">الأقسام</a><a class="btn ghost" href="{{ route('mawkeb.reviews') }}">التقييمات</a><a class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{{ route('mawkeb.categories') }}">الأقسام</a><a class="btn ghost" href="{{ route('mawkeb.reviews') }}">التقييمات</a><a data-needs="products.manage" class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a></div>
 </div>
 
 <section class="panel">
@@ -20,7 +20,7 @@
     </form>
 
     @if($rows->count())
-        <form id="bulk" method="post" action="{{ route('mawkeb.products.bulk') }}">@csrf
+        <form data-needs="products.manage" id="bulk" method="post" action="{{ route('mawkeb.products.bulk') }}">@csrf
         <div class="bulkbar" id="bulkbar" hidden>
             <b><span id="bulk-count">0</span> محدد</b>
             <select name="action" aria-label="الإجراء" style="width:auto;min-height:38px"><option value="publish">نشر</option><option value="hide">إخفاء (مسودة)</option><option value="delete">حذف نهائي</option></select>
@@ -68,7 +68,7 @@
                 <b>لا توجد منتجات مطابقة</b>جرّب كلمة بحث أخرى.
             @else
                 <b>متجرك جاهز لأول منتج</b>أضف اسم المنتج وسعره وصورته، وانشره ليظهر لزبائنك.
-                <div><a class="btn" href="{{ route('mawkeb.products.create') }}">إضافة منتج</a></div>
+                <div><a data-needs="products.manage" class="btn" href="{{ route('mawkeb.products.create') }}">إضافة منتج</a></div>
             @endif
         </div>
     @endif

@@ -8,7 +8,7 @@
     <section class="panel">
         <h2>أقسام المتجر</h2>
         @forelse($rows as $row)
-            <form class="cat-row" method="post" action="{{ route('mawkeb.categories.update', ['id' => $row->id]) }}">@csrf @method('PATCH')
+            <form data-needs="products.manage" class="cat-row" method="post" action="{{ route('mawkeb.categories.update', ['id' => $row->id]) }}">@csrf @method('PATCH')
                 <input name="label" value="{{ $row->label }}" maxlength="60" aria-label="اسم القسم">
                 <label class="switch" style="font-weight:500"><input type="hidden" name="status" value="0"><input type="checkbox" name="status" value="1" @checked((int) $row->status === 1)><span class="muted" style="font-size:13px">ظاهر</span></label>
                 <span class="muted num" style="font-size:13px">{{ $row->products }} منتج</span>
@@ -19,7 +19,7 @@
             <div class="empty">@include('mawkeb.partials.icon', ['name' => 'box'])<b>لا توجد أقسام بعد</b>مثال: رجالي، نسائي، أطفال، عروض.</div>
         @endforelse
     </section>
-    <form class="panel" method="post" action="{{ route('mawkeb.categories.store') }}">@csrf
+    <form data-needs="products.manage" class="panel" method="post" action="{{ route('mawkeb.categories.store') }}">@csrf
         <h2>قسم جديد</h2>
         <div class="field" style="margin-top:12px"><label for="new-label">اسم القسم</label><input id="new-label" name="label" maxlength="60" required placeholder="مثال: أحذية رياضية"></div>
         <button class="btn" type="submit">إضافة القسم</button>

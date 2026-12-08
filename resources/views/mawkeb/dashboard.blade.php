@@ -19,17 +19,19 @@
         ['4', 'تم التسليم', $c['delivered'] ?? null],
     ];
     $badge = fn ($d, $p) => \App\Support\OrderStatus::badge($d, $p);
+    $can = fn ($perm) => \App\Support\TeamRoles::can($user, $perm);
+    $isStaff = (bool) $user->mawkeb_role;
 @endphp
 
 <div class="page-head">
     <div>
         <h1>أهلاً، {{ $user->name }}</h1>
-        <p>{{ $siteLabel }}</p>
+        <p>{{ $siteLabel }}@if($isStaff) · {{ \App\Support\TeamRoles::label($user) }}@endif</p>
     </div>
     @if($verified && $hasSite)
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <a class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a>
-            <a class="btn ghost" href="{{ route('mawkeb.orders') }}">كل الطلبات</a>
+            @if($can('products.manage'))<a class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a>@endif
+            @if($can('orders.view'))<a class="btn ghost" href="{{ route('mawkeb.orders') }}">كل الطلبات</a>@endif
         </div>
     @endif
 </div>
@@ -51,7 +53,8 @@
     </div>
 @endif
 
-@if($hasSite && $doneSteps < count($steps))
+@if(session('denied'))<div class="notice warn" role="alert"><span>{{ session('denied') }}</span></div>@endif
+@if($hasSite && $doneSteps < count($steps) && $can('settings'))
     <section class="panel" aria-labelledby="setup-title">
         <div class="panel-head">
             <div>
@@ -75,7 +78,7 @@
     </section>
 @endif
 
-@if($verified && $hasSite)
+@if($verified && $hasSite && $can('orders.view'))
     <section class="panel" aria-labelledby="route-title" style="margin-top:18px">
         <div class="panel-head">
             <h2 id="route-title">مسار الطلبات</h2>
@@ -101,15 +104,15 @@
         <div class="figure"><div class="label">طلبات اليوم</div><div class="value num">{{ $c['today'] }}</div></div>
         <div class="figure"><div class="label">آخر ٧ أيام</div><div class="value num">{{ $c['week'] }}</div></div>
         <div class="figure"><div class="label">هذا الشهر</div><div class="value num">{{ $c['month'] }}</div></div>
-        <div class="figure"><div class="label">قيمة الطلبات</div><div class="value num">{{ number_format((float) $c['sales'], 2) }} <small>₪</small></div><div class="hint">بدون المرفوض والمرتجع. المسلَّم منها {{ number_format((float) $c['delivered_value'], 2) }} ₪</div></div>
+        @if($can('reports'))<div class="figure"><div class="label">قيمة الطلبات</div><div class="value num">{{ number_format((float) $c['sales'], 2) }} <small>₪</small></div><div class="hint">بدون المرفوض والمرتجع. المسلَّم منها {{ number_format((float) $c['delivered_value'], 2) }} ₪</div></div>@else<div class="figure"><div class="label">كل الطلبات</div><div class="value num">{{ $c['orders'] }}</div></div>@endif
     </div>
 
     @php($maxDay = max(1, max(array_column($c['daily'], 'orders'))))
     <section class="panel" aria-labelledby="chart-title" style="margin-bottom:18px">
-        <div class="panel-head"><h2 id="chart-title">الطلبات في آخر 14 يوماً</h2><span class="muted num">{{ array_sum(array_column($c['daily'], 'orders')) }} طلب، {{ number_format(array_sum(array_column($c['daily'], 'value')), 2) }} ₪</span></div>
+        <div class="panel-head"><h2 id="chart-title">الطلبات في آخر 14 يوماً</h2><span class="muted num">{{ array_sum(array_column($c['daily'], 'orders')) }} طلب@if($can('reports'))، {{ number_format(array_sum(array_column($c['daily'], 'value')), 2) }} ₪@endif</span></div>
         <div class="chart" role="img" aria-label="عدد الطلبات يومياً خلال آخر 14 يوماً">
             @foreach($c['daily'] as $d)
-                <div class="bar" title="{{ $d['label'] }}: {{ $d['orders'] }} طلب، {{ number_format($d['value'], 2) }} ₪">
+                <div class="bar" title="{{ $d['label'] }}: {{ $d['orders'] }} طلب@if($can('reports'))، {{ number_format($d['value'], 2) }} ₪@endif">
                     <span class="n num">{{ $d['orders'] ?: '' }}</span>
                     <i style="height:{{ max(3, round($d['orders'] / $maxDay * 100)) }}%" class="{{ $d['orders'] ? '' : 'zero' }}"></i>
                     <small class="num">{{ $d['label'] }}</small>
@@ -153,6 +156,7 @@
                     <a class="link" href="https://wa.me/?text={{ rawurlencode('تسوّق من متجرنا: '.$storeUrl) }}" target="_blank" rel="noopener">مشاركة عبر واتساب</a>
                 </p>
             </section>
+            @if($can('products.view'))
             <section class="panel" aria-labelledby="stock-title">
                 <div class="panel-head"><h2 id="stock-title">مخزون منخفض</h2><span class="muted num">{{ $c['active'] }} منشور من {{ $c['products'] }}</span></div>
                 @forelse($c['low_stock'] as $low)
@@ -164,23 +168,15 @@
                     <p class="muted" style="margin:0">كل المنتجات المنشورة فيها أكثر من {{ \App\Support\MerchantMetrics::LOW_STOCK_THRESHOLD }} قطع.</p>
                 @endforelse
             </section>
+            @endif
         </div>
     </div>
 @endif
 
-<form class="mobile-only" method="post" action="{{ $logoutUrl }}" style="margin-top:28px;text-align:center">@csrf
-    <button class="btn ghost small" type="submit">@include('mawkeb.partials.icon', ['name' => 'logout'])تسجيل الخروج</button>
-</form>
+@if($verified && $hasSite && !$can('orders.view') && $can('products.view'))
+    <section class="panel" style="margin-top:18px">
+        <div class="panel-head"><h2>المنتجات</h2><a class="link" href="{{ route('mawkeb.products') }}">إدارة المنتجات</a></div>
+        <div class="figures" style="margin:0"><div class="figure"><div class="label">كل المنتجات</div><div class="value num">{{ $c['products'] }}</div></div><div class="figure"><div class="label">منشور</div><div class="value num">{{ $c['active'] }}</div></div></div>
+    </section>
+@endif
 @endsection
-
-@push('scripts')
-<script>
-document.querySelectorAll('[data-copy]').forEach(function (button) {
-    button.addEventListener('click', function () {
-        var input = document.querySelector(button.dataset.copy), label = button.querySelector('span');
-        var done = function () { label.textContent = 'تم النسخ'; setTimeout(function () { label.textContent = 'نسخ'; }, 2000); };
-        if (navigator.clipboard) { navigator.clipboard.writeText(input.value).then(done); } else { input.select(); document.execCommand('copy'); done(); }
-    });
-});
-</script>
-@endpush

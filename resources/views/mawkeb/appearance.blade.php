@@ -7,7 +7,7 @@
     $v = fn ($k) => old($k, $brand[$k] ?? '');
 @endphp
 <div class="page-head">
-    <div><h1>تصميم المتجر</h1><p>اسم متجرك وشعاره ولونه، وما يقرأه الزبون عنك.</p></div>
+    <div><h1>تصميم المتجر</h1><p>الشعار والألوان والخطوط والبانرات وشكل الصفحة الرئيسية. اسم المتجر وبيانات التواصل في <a href="{{ route('mawkeb.settings.section', 'general') }}">الإعدادات</a>.</p></div>
     <a class="btn ghost" href="{{ $storeUrl }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'external'])معاينة المتجر</a>
 </div>
 @if($errors->any())<div class="notice bad" role="alert"><span><b>لم يتم الحفظ.</b>{{ $errors->first() }}</span></div>@endif
@@ -18,11 +18,6 @@
         <section class="panel">
             <h2>الهوية</h2>
             <p class="sub">تظهر في أعلى كل صفحة من متجرك.</p>
-            <div class="field">
-                <label for="label">اسم المتجر</label>
-                <input id="label" name="label" maxlength="100" required value="{{ old('label', $item->getLabel()) }}" data-preview="name">
-                @error('label')<p class="error">{{ $message }}</p>@enderror
-            </div>
             <div class="field">
                 <span class="label">الشعار</span>
                 <div class="dropzone">
@@ -125,32 +120,6 @@
                 <input id="announcement" name="announcement" maxlength="140" value="{{ $v('announcement') }}" placeholder="مثال: خصم 10٪ على كل الطلبات هذا الأسبوع" data-preview="announcement">
                 <p class="help">سطر قصير يظهر أعلى المتجر.</p>
             </div>
-        </section>
-
-        <section class="panel">
-            <h2>التواصل</h2>
-            <div class="row-2">
-                <div class="field"><label for="whatsapp">رقم واتساب</label><input id="whatsapp" name="whatsapp" type="tel" dir="ltr" maxlength="20" value="{{ $v('whatsapp') }}" placeholder="05XXXXXXXX">@error('whatsapp')<p class="error">{{ $message }}</p>@enderror<p class="help">يظهر زر واتساب عائم في متجرك.</p></div>
-                <div class="field"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" dir="ltr" maxlength="20" value="{{ $v('phone') }}">@error('phone')<p class="error">{{ $message }}</p>@enderror</div>
-            </div>
-            <div class="row-2">
-                <div class="field"><label for="instagram">إنستغرام</label><input id="instagram" name="instagram" dir="ltr" maxlength="120" value="{{ $v('instagram') }}" placeholder="mystore">@error('instagram')<p class="error">{{ $message }}</p>@enderror</div>
-                <div class="field"><label for="facebook">فيسبوك</label><input id="facebook" name="facebook" dir="ltr" maxlength="120" value="{{ $v('facebook') }}" placeholder="mystore">@error('facebook')<p class="error">{{ $message }}</p>@enderror</div>
-            </div>
-            <div class="field" style="margin-bottom:0"><label for="tiktok">تيك توك</label><input id="tiktok" name="tiktok" dir="ltr" maxlength="120" value="{{ $v('tiktok') }}" placeholder="mystore">@error('tiktok')<p class="error">{{ $message }}</p>@enderror</div>
-        </section>
-
-        <section class="panel">
-            <h2>عن المتجر والسياسات</h2>
-            <div class="field"><label for="about">من نحن</label><textarea id="about" name="about" maxlength="1200" rows="4">{{ $v('about') }}</textarea></div>
-            <div class="field"><label for="shipping_policy">سياسة التوصيل</label><textarea id="shipping_policy" name="shipping_policy" maxlength="3000" rows="4" placeholder="مدة التوصيل المتوقعة، المناطق، ما يحدث إذا لم يُستلم الطلب…">{{ $v('shipping_policy') }}</textarea></div>
-            <div class="field" style="margin-bottom:0"><label for="return_policy">سياسة الاستبدال والاسترجاع</label><textarea id="return_policy" name="return_policy" maxlength="3000" rows="4">{{ $v('return_policy') }}</textarea></div>
-        </section>
-
-        <section class="panel">
-            <h2>الظهور في جوجل والمشاركة</h2>
-            <div class="field"><label for="seo_title">عنوان الصفحة</label><input id="seo_title" name="seo_title" maxlength="70" value="{{ $v('seo_title') }}" placeholder="{{ $item->getLabel() }}"><p class="help">حتى 70 حرفاً.</p></div>
-            <div class="field" style="margin-bottom:0"><label for="seo_description">الوصف</label><textarea id="seo_description" name="seo_description" maxlength="160" rows="2">{{ $v('seo_description') }}</textarea><p class="help">حتى 160 حرفاً، يظهر تحت اسم متجرك في نتائج البحث وعند مشاركة الرابط.</p></div>
         </section>
     </div>
 

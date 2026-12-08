@@ -38,7 +38,7 @@
         <div class="notice bad" style="margin:0"><span><b>{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</b>{{ $canceled ? 'هذا الطلب ملغي وأعيدت كمياته إلى المخزون.' : 'هذا الطلب خرج من مسار التوصيل العادي.' }}</span></div>
     @endif
     @if(\App\Support\OrderStatus::isOperational($d, $p) && !$canceled)
-        <form class="toolbar" style="margin:18px 0 0;padding-top:16px;border-top:1px dashed var(--line)" method="post" action="{{ route('mawkeb.orders.delivery', $order->id) }}">@csrf @method('PATCH')
+        <form data-needs="orders.manage" class="toolbar" style="margin:18px 0 0;padding-top:16px;border-top:1px dashed var(--line)" method="post" action="{{ route('mawkeb.orders.delivery', $order->id) }}">@csrf @method('PATCH')
             <input type="hidden" name="previous" value="{{ $d }}">
             <label for="delivery" style="margin:0">تغيير الحالة إلى</label>
             <select id="delivery" name="delivery" style="width:auto;min-width:180px">
@@ -85,7 +85,7 @@
                     @if($shipment->last_error)<dt>آخر خطأ</dt><dd style="color:var(--bad)">{{ $shipment->last_error }}</dd>@endif
                 </dl>
                 @if($shipment->state === \App\Logistics\ShipmentState::FAILED)
-                    <form method="post" action="{{ route('mawkeb.orders.shipment.retry', ['id' => $order->id]) }}" style="margin-top:14px">@csrf<button class="btn">إعادة المحاولة</button></form>
+                    <form data-needs="orders.manage" method="post" action="{{ route('mawkeb.orders.shipment.retry', ['id' => $order->id]) }}" style="margin-top:14px">@csrf<button class="btn">إعادة المحاولة</button></form>
                 @endif
                 @if(count($shipmentEvents))
                     <details style="margin-top:14px"><summary class="link" style="cursor:pointer">سجل الشحنة</summary>
@@ -99,7 +99,7 @@
             @elseif(\App\Support\ShipmentDraft::eligible($order))
                 <p class="sub">أضف الطلب إلى قائمة الشحن. يُرسل إلى موكب تلقائياً عند تفعيل الربط، ولا يُعتبر مُرسلاً قبل أن تؤكده شركة التوصيل برقم تتبع.</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <form method="post" action="{{ route('mawkeb.orders.shipment.queue', ['id' => $order->id]) }}">@csrf<button class="btn" type="submit">@include('mawkeb.partials.icon', ['name' => 'truck'])إضافة إلى قائمة الشحن</button></form>
+                    <form data-needs="orders.manage" method="post" action="{{ route('mawkeb.orders.shipment.queue', ['id' => $order->id]) }}">@csrf<button class="btn" type="submit">@include('mawkeb.partials.icon', ['name' => 'truck'])إضافة إلى قائمة الشحن</button></form>
                     <a class="btn ghost" href="{{ route('mawkeb.orders.shipment', ['id' => $order->id]) }}">@include('mawkeb.partials.icon', ['name' => 'download'])بيانات الشحنة</a>
                 </div>
             @else
@@ -135,7 +135,7 @@
         @endif
         <section class="panel">
             <h2>ملاحظات وسجل الطلب</h2>
-            <form method="post" action="{{ route('mawkeb.orders.notes', ['id' => $order->id]) }}" style="margin:12px 0 14px">@csrf
+            <form data-needs="orders.manage" method="post" action="{{ route('mawkeb.orders.notes', ['id' => $order->id]) }}" style="margin:12px 0 14px">@csrf
                 <label class="sr" for="note-body">ملاحظة جديدة</label>
                 <textarea id="note-body" name="body" maxlength="1000" rows="2" placeholder="ملاحظة داخلية، لا يراها الزبون" style="min-height:70px"></textarea>
                 <button class="btn small dark" type="submit" style="margin-top:8px">إضافة ملاحظة</button>
@@ -161,7 +161,7 @@
         @if(!$canceled && $d < 3 && \App\Support\OrderStatus::isOperational($d, $p))
             <details class="panel">
                 <summary style="cursor:pointer;font-weight:800;color:var(--bad)">إلغاء الطلب</summary>
-                <form method="post" action="{{ route('mawkeb.orders.cancel', ['id' => $order->id]) }}" style="margin-top:12px">@csrf
+                <form data-needs="orders.manage" method="post" action="{{ route('mawkeb.orders.cancel', ['id' => $order->id]) }}" style="margin-top:12px">@csrf
                     <p class="sub">تُعاد الكميات إلى المخزون ويخرج الطلب من قائمة الشحن. لا يمكن التراجع.</p>
                     @error('cancel')<p class="error">{{ $message }}</p>@enderror
                     <label for="reason">سبب الإلغاء <span class="muted">(اختياري)</span></label>

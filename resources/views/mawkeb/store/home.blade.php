@@ -127,13 +127,14 @@
     </div>
 </section>
 
-@if($q === '' && ($brand['shipping_policy'] || $brand['return_policy'] || $brand['whatsapp']))
+@if($q === '' && ($brand['shipping_policy'] || $brand['return_policy'] || $brand['privacy_policy'] || $brand['whatsapp']))
     <section class="sec help" id="policies">
         <div class="wrap help-grid">
             <div>
                 <h2>قبل أن تطلب</h2>
                 @if($brand['shipping_policy'])<details class="acc"><summary>التوصيل والدفع</summary><p>{{ $brand['shipping_policy'] }}</p></details>@endif
                 @if($brand['return_policy'])<details class="acc"><summary>الاستبدال والاسترجاع</summary><p>{{ $brand['return_policy'] }}</p></details>@endif
+                @if($brand['privacy_policy'])<details class="acc" id="privacy"><summary>سياسة الخصوصية</summary><p>{{ $brand['privacy_policy'] }}</p></details>@endif
             </div>
             @if($brand['whatsapp'])
                 <div class="help-card">

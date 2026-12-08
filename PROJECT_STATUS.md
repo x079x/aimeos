@@ -80,6 +80,20 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   show every missing/invalid field inline in red (options, name, phone, region, city, address),
   with a summary line, scroll to the first error and a fresh one-time checkout token on each
   failure. Quick order now validates options + customer fields before touching the basket.
+- Console redesign (merchant + platform admin share it): light grouped sidebar, store switcher,
+  top bar with order search and user menu, mobile drawer + tab bar, IBM Plex Sans Arabic.
+- Teams: roles owner/manager/orders/products/viewer (`App\Support\TeamRoles`), enforced on every
+  merchant route by the `mawkeb.can:<permission>` middleware; read-only controls hidden/locked in
+  views as a convenience only. Invitations are single-use 7-day links (SHA-256 stored) that the
+  owner shares; accepting creates a verified staff account (possession of the owner's link is the
+  proof; no global verification change). Owner can change role, suspend (kills sessions), remove.
+  All team actions go to `mawkeb_audit_log`. Migration `2026_12_09_000001` (additive).
+- Settings hub: store info/contact, policies (+ privacy), Google & sharing (SERP preview),
+  delivery & payment, design, team, account. Contact/policies/SEO moved out of the design page.
+- Account: name/mobile, password change (current password, logs out other devices), device list,
+  log out other sessions.
+- Verified locally: invite → accept on mobile → staff sees only allowed pages, link reuse fails,
+  suspended staff is logged out, wrong current password rejected, member removal.
 - Demo store `sadeem` (fictional fashion brand "سديم", 17 products, 6 categories) is seeded
   through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
   hosts to be allowed in the agent's network settings.

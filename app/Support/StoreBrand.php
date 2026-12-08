@@ -66,6 +66,8 @@ final class StoreBrand
             'tiktok' => self::handle($config['tiktok'] ?? ''),
             'shipping_policy' => $text('shipping_policy', 3000),
             'return_policy' => $text('return_policy', 3000),
+            'privacy_policy' => $text('privacy_policy', 5000),
+            'contact_email' => filter_var($config['contact_email'] ?? '', FILTER_VALIDATE_EMAIL) ?: '',
             'seo_title' => $text('seo_title', 70),
             'seo_description' => $text('seo_description', 160),
             'banner' => self::path($config['banner'] ?? ''),

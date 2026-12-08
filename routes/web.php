@@ -85,7 +85,7 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
         'logoutUrl' => route('logout', $params),
         'verifyUrl' => route('verification.notice', $params),
     ]);
-})->middleware('auth')->name('mawkeb.dashboard');
+})->middleware(['auth', 'mawkeb.can'])->name('mawkeb.dashboard');
 
 Route::middleware('auth')->prefix('merchant/platform')->group(function () {
     $platform = \App\Http\Controllers\MawkebPlatformController::class;
@@ -97,33 +97,80 @@ Route::middleware('auth')->prefix('merchant/platform')->group(function () {
     Route::get('audit', [$platform, 'audit_log'])->name('mawkeb.platform.audit');
 });
 
-Route::middleware('auth')->prefix('merchant')->group(function () {
-    Route::patch('settings/services', [\App\Http\Controllers\MawkebMerchantController::class, 'updateServices'])->name('mawkeb.services.update');
-    Route::patch('orders/{id}/delivery', [\App\Http\Controllers\MawkebMerchantController::class, 'updateDelivery'])->whereNumber('id')->name('mawkeb.orders.delivery');
-    Route::get('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'settings'])->name('mawkeb.settings');
-    Route::get('appearance', [\App\Http\Controllers\MawkebMerchantController::class, 'appearance'])->name('mawkeb.appearance');
-    Route::post('appearance', [\App\Http\Controllers\MawkebMerchantController::class, 'updateAppearance'])->middleware('throttle:20,1')->name('mawkeb.appearance.update');
-    Route::patch('settings', [\App\Http\Controllers\MawkebMerchantController::class, 'updateSettings'])->name('mawkeb.settings.update');
-    Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
-    Route::get('products/create', [\App\Http\Controllers\MawkebMerchantController::class, 'createProduct'])->name('mawkeb.products.create');
-    Route::post('products', [\App\Http\Controllers\MawkebMerchantController::class, 'storeProduct'])->name('mawkeb.products.store');
-    Route::get('reviews', [\App\Http\Controllers\MawkebMerchantController::class, 'reviewsIndex'])->name('mawkeb.reviews');
-    Route::post('reviews/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
-    Route::get('categories', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesIndex'])->name('mawkeb.categories');
-    Route::post('categories', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesStore'])->middleware('throttle:30,1')->name('mawkeb.categories.store');
-    Route::patch('categories/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesUpdate'])->whereNumber('id')->name('mawkeb.categories.update');
-    Route::delete('categories/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'categoriesDestroy'])->whereNumber('id')->name('mawkeb.categories.destroy');
-    Route::post('products/bulk', [\App\Http\Controllers\MawkebMerchantController::class, 'bulkProducts'])->middleware('throttle:30,1')->name('mawkeb.products.bulk');
-    Route::post('products/{id}/duplicate', [\App\Http\Controllers\MawkebMerchantController::class, 'duplicateProduct'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.products.duplicate');
-    Route::get('products/{id}/edit', [\App\Http\Controllers\MawkebMerchantController::class, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
-    Route::patch('products/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'updateProduct'])->whereNumber('id')->name('mawkeb.products.update');
-    Route::post('orders/{id}/shipment', [\App\Http\Controllers\MawkebMerchantController::class, 'queueShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.queue');
-    Route::post('orders/{id}/shipment/retry', [\App\Http\Controllers\MawkebMerchantController::class, 'retryShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.retry');
-    Route::post('orders/{id}/notes', [\App\Http\Controllers\MawkebMerchantController::class, 'addNote'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.notes');
-    Route::post('orders/{id}/cancel', [\App\Http\Controllers\MawkebMerchantController::class, 'cancelOrder'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.cancel');
-    Route::get('orders/{id}/shipment-draft', [\App\Http\Controllers\MawkebMerchantController::class, 'shipmentDraft'])->whereNumber('id')->name('mawkeb.orders.shipment');
-    Route::get('orders/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
-    Route::get('orders', [\App\Http\Controllers\MawkebMerchantController::class, 'orders'])->name('mawkeb.orders');
+Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function () {
+    $m = \App\Http\Controllers\MawkebMerchantController::class;
+    $s = \App\Http\Controllers\MawkebSettingsController::class;
+    $t = \App\Http\Controllers\MawkebTeamController::class;
+
+    // Orders
+    Route::middleware('mawkeb.can:orders.view')->group(function () use ($m) {
+        Route::get('orders', [$m, 'orders'])->name('mawkeb.orders');
+        Route::get('orders/{id}', [$m, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
+        Route::get('orders/{id}/shipment-draft', [$m, 'shipmentDraft'])->whereNumber('id')->name('mawkeb.orders.shipment');
+    });
+    Route::middleware('mawkeb.can:orders.manage')->group(function () use ($m) {
+        Route::patch('orders/{id}/delivery', [$m, 'updateDelivery'])->whereNumber('id')->name('mawkeb.orders.delivery');
+        Route::post('orders/{id}/shipment', [$m, 'queueShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.queue');
+        Route::post('orders/{id}/shipment/retry', [$m, 'retryShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.retry');
+        Route::post('orders/{id}/notes', [$m, 'addNote'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.notes');
+        Route::post('orders/{id}/cancel', [$m, 'cancelOrder'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.cancel');
+    });
+
+    // Catalogue
+    Route::middleware('mawkeb.can:products.view')->group(function () use ($m) {
+        Route::get('products', [$m, 'products'])->name('mawkeb.products');
+        Route::get('products/{id}/edit', [$m, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
+        Route::get('categories', [$m, 'categoriesIndex'])->name('mawkeb.categories');
+        Route::get('reviews', [$m, 'reviewsIndex'])->name('mawkeb.reviews');
+    });
+    Route::middleware('mawkeb.can:products.manage')->group(function () use ($m) {
+        Route::get('products/create', [$m, 'createProduct'])->name('mawkeb.products.create');
+        Route::post('products', [$m, 'storeProduct'])->name('mawkeb.products.store');
+        Route::post('products/bulk', [$m, 'bulkProducts'])->middleware('throttle:30,1')->name('mawkeb.products.bulk');
+        Route::post('products/{id}/duplicate', [$m, 'duplicateProduct'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.products.duplicate');
+        Route::patch('products/{id}', [$m, 'updateProduct'])->whereNumber('id')->name('mawkeb.products.update');
+        Route::post('categories', [$m, 'categoriesStore'])->middleware('throttle:30,1')->name('mawkeb.categories.store');
+        Route::patch('categories/{id}', [$m, 'categoriesUpdate'])->whereNumber('id')->name('mawkeb.categories.update');
+        Route::delete('categories/{id}', [$m, 'categoriesDestroy'])->whereNumber('id')->name('mawkeb.categories.destroy');
+        Route::post('reviews/{id}', [$m, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
+    });
+
+    // Store design
+    Route::middleware('mawkeb.can:design')->group(function () use ($m) {
+        Route::get('appearance', [$m, 'appearance'])->name('mawkeb.appearance');
+        Route::post('appearance', [$m, 'updateAppearance'])->middleware('throttle:20,1')->name('mawkeb.appearance.update');
+    });
+
+    // Store settings
+    Route::middleware('mawkeb.can:settings')->group(function () use ($m, $s) {
+        Route::get('settings', [$s, 'index'])->name('mawkeb.settings.index');
+        Route::get('settings/delivery', [$m, 'settings'])->name('mawkeb.settings');
+        Route::patch('settings/services', [$m, 'updateServices'])->name('mawkeb.services.update');
+        Route::get('settings/{section}', [$s, 'show'])->where('section', 'general|policies|seo')->name('mawkeb.settings.section');
+        Route::patch('settings/{section}', [$s, 'update'])->where('section', 'general|policies|seo')->middleware('throttle:30,1')->name('mawkeb.settings.section.update');
+    });
+
+    // Team
+    Route::middleware('mawkeb.can:team')->group(function () use ($t) {
+        Route::get('team', [$t, 'index'])->name('mawkeb.team');
+        Route::post('team/invitations', [$t, 'invite'])->middleware('throttle:20,1')->name('mawkeb.team.invite');
+        Route::delete('team/invitations/{id}', [$t, 'revoke'])->whereNumber('id')->name('mawkeb.team.revoke');
+        Route::patch('team/members/{id}', [$t, 'update'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.team.update');
+        Route::delete('team/members/{id}', [$t, 'remove'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.team.remove');
+    });
+
+    // Own account (every team member)
+    Route::get('account', [$t, 'account'])->name('mawkeb.account');
+    Route::patch('account/profile', [$t, 'updateProfile'])->middleware('throttle:20,1')->name('mawkeb.account.profile');
+    Route::put('account/password', [$t, 'updatePassword'])->middleware('throttle:10,1')->name('mawkeb.account.password');
+    Route::post('account/sessions/logout', [$t, 'logoutOthers'])->middleware('throttle:10,1')->name('mawkeb.account.sessions');
+});
+
+// Public: accept a team invitation (the link is shared by the store owner).
+Route::middleware('web')->group(function () {
+    $t = \App\Http\Controllers\MawkebTeamController::class;
+    Route::get('team/join/{token}', [$t, 'showInvitation'])->where('token', '[A-Za-z0-9]{40}')->name('mawkeb.team.join');
+    Route::post('team/join/{token}', [$t, 'acceptInvitation'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('mawkeb.team.accept');
 });
 
 Route::group($conf ?? [], function() {

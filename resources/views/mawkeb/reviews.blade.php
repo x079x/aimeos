@@ -14,12 +14,12 @@
                     <div class="muted" style="font-size:13px">{{ $r->product ?: 'منتج محذوف' }}، طلب رقم {{ str_replace('order-', '', $r->customerid) }}، {{ \Illuminate\Support\Carbon::parse($r->ctime)->format('Y/m/d') }}</div></div>
                 <div style="display:flex;gap:6px">
                     @foreach(($r->status ? ['hide' => 'إخفاء'] : ['publish' => 'نشر']) + ['delete' => 'حذف'] as $action => $label)
-                        <form method="post" action="{{ route('mawkeb.reviews.update', ['id' => $r->id]) }}" @if($action === 'delete') onsubmit="return confirm('حذف التقييم؟')" @endif>@csrf<input type="hidden" name="action" value="{{ $action }}"><button class="btn small {{ $action === 'publish' ? '' : 'ghost' }}" type="submit" @if($action === 'delete') style="color:var(--bad)" @endif>{{ $label }}</button></form>
+                        <form data-needs="products.manage" method="post" action="{{ route('mawkeb.reviews.update', ['id' => $r->id]) }}" @if($action === 'delete') onsubmit="return confirm('حذف التقييم؟')" @endif>@csrf<input type="hidden" name="action" value="{{ $action }}"><button class="btn small {{ $action === 'publish' ? '' : 'ghost' }}" type="submit" @if($action === 'delete') style="color:var(--bad)" @endif>{{ $label }}</button></form>
                     @endforeach
                 </div>
             </div>
             @if($r->comment)<p style="margin:10px 0 0">{{ $r->comment }}</p>@endif
-            <form method="post" action="{{ route('mawkeb.reviews.update', ['id' => $r->id]) }}" style="display:flex;gap:8px;margin-top:10px">@csrf<input type="hidden" name="action" value="reply">
+            <form data-needs="products.manage" method="post" action="{{ route('mawkeb.reviews.update', ['id' => $r->id]) }}" style="display:flex;gap:8px;margin-top:10px">@csrf<input type="hidden" name="action" value="reply">
                 <input name="response" maxlength="500" value="{{ $r->response }}" placeholder="ردّك على الزبون (يظهر تحت التقييم)" aria-label="الرد">
                 <button class="btn small dark" type="submit">حفظ الرد</button>
             </form>

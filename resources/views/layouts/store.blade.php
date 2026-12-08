@@ -132,6 +132,7 @@
             <ul>
                 @if($brand['shipping_policy'])<li><a href="{{ $home }}#policies">التوصيل والدفع</a></li>@endif
                 @if($brand['return_policy'])<li><a href="{{ $home }}#policies">الاستبدال والاسترجاع</a></li>@endif
+                @if($brand['privacy_policy'])<li><a href="{{ $home }}#privacy">سياسة الخصوصية</a></li>@endif
                 <li><a href="{{ $checkoutUrl }}">سلة التسوق</a></li>
             </ul>
         </details>
@@ -140,6 +141,7 @@
             <ul>
                 @if($wa)<li><a href="{{ $wa }}" target="_blank" rel="noopener">واتساب <span class="num" dir="ltr">{{ $brand['whatsapp'] }}</span></a></li>@endif
                 @if($brand['phone'])<li><a href="tel:{{ $brand['phone'] }}">هاتف <span class="num" dir="ltr">{{ $brand['phone'] }}</span></a></li>@endif
+                @if($brand['contact_email'])<li><a href="mailto:{{ $brand['contact_email'] }}" dir="ltr">{{ $brand['contact_email'] }}</a></li>@endif
                 <li>الدفع نقداً عند الاستلام</li>
                 <li>التوصيل عبر موكب</li>
             </ul>

@@ -7,9 +7,9 @@
     @if((int) $product->status === 1)<span class="badge ok">منشور</span>@else<span class="badge draft">مسودة</span>@endif
 </div>
 @if($errors->any())<div class="notice bad" role="alert"><span><b>لم يتم الحفظ.</b>{{ $errors->first() }}</span></div>@endif
-<form enctype="multipart/form-data" method="post" action="{{ route('mawkeb.products.update', ['id' => $product->id]) }}">@csrf @method('PATCH')
+<form data-ro="products.manage" enctype="multipart/form-data" method="post" action="{{ route('mawkeb.products.update', ['id' => $product->id]) }}">@csrf @method('PATCH')
     @include('mawkeb.product-form')
 </form>
-<form id="duplicate-form" method="post" action="{{ route('mawkeb.products.duplicate', ['id' => $product->id]) }}">@csrf</form>
-<form id="delete-form" method="post" action="{{ route('mawkeb.products.bulk') }}" onsubmit="return confirm('حذف هذا المنتج نهائياً؟')">@csrf<input type="hidden" name="action" value="delete"><input type="hidden" name="ids[]" value="{{ $product->id }}"></form>
+<form data-needs="products.manage" id="duplicate-form" method="post" action="{{ route('mawkeb.products.duplicate', ['id' => $product->id]) }}">@csrf</form>
+<form data-needs="products.manage" id="delete-form" method="post" action="{{ route('mawkeb.products.bulk') }}" onsubmit="return confirm('حذف هذا المنتج نهائياً؟')">@csrf<input type="hidden" name="action" value="delete"><input type="hidden" name="ids[]" value="{{ $product->id }}"></form>
 @endsection
