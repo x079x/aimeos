@@ -1,69 +1,66 @@
 # Project status — MAWKEB STORES
 
-_Last updated: 2026-12-08 (session: audit + stabilization batch 1)_
+_Last updated: 2026-12-08 (session 1: audit, stabilization, merchant console redesign)_
 
-Legend: **Implemented** (code exists) · **Deployed** (on staging) · **Tested** (automated or
-manual evidence) · **Commercially ready** (none yet).
+Legend: **Implemented** (code exists) · **Deployed** (live on staging) · **Tested** (evidence
+in TESTING.md) · **Commercially ready** (none yet — see blockers).
 
 ## Latest verified deployment
-Not re-verified in this session: the session could clone the public repository but had no
-network access to Railway or the staging URL, and no push access. Last known good deploy:
-`b2e60c4` (2026-12-06) per git history.
+Staging, `master` at the commit containing this file (Railway auto-deploy). Build checks
+(regions, shipment/status 33 assertions, 83 Blade views) and runtime checks pass. The full
+MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 
-## Batch 1 (branch `mawkeb/stabilize-orders-onboarding`) — implemented, NOT yet deployed
-| Change | Why | Tested |
+## MVP scenario (handover §16) — current state
+| # | Step | State |
 |---|---|---|
-| Background worker in `deploy/start.sh` runs `aimeos:jobs order/service/delivery` + `mawkeb:shipments` every 60s | Without it placed COD orders stay `statusdelivery=-1` forever and were hidden from merchants (critical) | logic verified against aimeos-core source; needs staging run |
-| `App\Support\OrderStatus` + "operational order" scope; new "طلب جديد" filter; date-range filter | Orders must show as soon as they are placed; one verified status mapping | build checks (33 assertions) |
-| Dashboard metrics from real site-scoped data: today/7 days/month, new/pending/preparing, delivered/refused/returned, sales value, low stock, recent orders | Old counts included unfinished baskets and wrong "pending" | lint only; needs staging |
-| Merchant may move a "new" order into the workflow; cannot touch unfinished baskets | status integrity | build checks |
-| Registration rollback: failed provisioning deletes the created user and Aimeos site (and its data) | prevent orphaned stores | lint only; needs DB test |
-| Mail failure during registration no longer breaks the account | reliability | lint only |
-| Customer logins no longer hit a 403 on the merchant dashboard; redirected to their store account | customer login separation | lint only |
-| Staging-only verification link (`MAWKEB_STAGING_VERIFY_LINK`, Railway env must be `staging`, mailer array/log) | merchants could not verify without SMTP | runtime-check asserts it is off outside staging |
-| Shipment outbox (`mawkeb_shipments`, `mawkeb_shipment_events`), carrier interface, mock + null carriers, retry/backoff state machine, merchant "send to queue"/retry actions, audit log | logistics foundation | state machine + mock idempotency in build checks; DB path untested |
-| COD amount calculation (integer agorot, net-tax aware) shown on order page and in shipment payload | needed for carrier | build checks |
-| Docs: CLAUDE.md, ARCHITECTURE.md, DEPLOYMENT.md, INTEGRATION.md, TESTING.md, ROADMAP.md | continuity | — |
+| 1 | Merchant creates account (name, store, URL, email, phone, password) | Deployed, tested on staging |
+| 2 | Account verified | Staging-only signed link (SMTP missing); tested on staging |
+| 3 | Independent store created | Deployed, tested (root Aimeos site, admin group by ID) |
+| 4 | Merchant dashboard | Redesigned, deployed, tested |
+| 5 | Product with photo, price, stock | Deployed, tested on staging |
+| 6 | Delivery fees per region | Deployed, tested on staging |
+| 7 | Public store | Deployed, tested (only own products) |
+| 8–11 | Guest cart, Palestinian address, regional fee, COD total | Deployed, tested on staging |
+| 12–13 | Order submitted and saved | Deployed, tested (COD finalized at submit) |
+| 14 | Inventory | Deployed, tested (reserved at submit) |
+| 15 | Order in the right dashboard | Deployed, tested |
+| 16 | No other merchant can access it | Deployed, tested on staging and locally |
+| 17 | Shipment record prepared reliably | Deployed (outbox); tested locally with mock |
+| 18 | Sent through carrier or mock | Mock tested locally; **real carrier blocked** |
+| 19 | Delivery status sync | **Not implemented — blocked on carrier API** |
+| 20 | MAWKEB admins monitor | Basic store list only — **next** |
 
-## Feature status (from audit of `b2e60c4` + batch 1)
-| Area | Status |
-|---|---|
-| Platform landing, register/login pages | Implemented, deployed (prior HTTP checks) |
-| Merchant registration + store provisioning | Implemented; POST flow never verified end-to-end |
-| Email verification | Blocked on SMTP; staging helper implemented in batch 1 |
-| Merchant dashboard | Implemented; metrics rewritten in batch 1 |
-| Products: create/edit/price/discount/stock/image/category/draft | Implemented; not verified end-to-end. Single image only; no duplicate/archive/variants/bulk |
-| Delivery settings (COD + 3 regions, fees) | Implemented |
-| Region-based delivery eligibility | Implemented + tested (decorator, unit checks) |
-| Guest checkout (Aimeos) | Implemented by Aimeos; order submission not verified end-to-end |
-| Orders list/details/search/CSV/status update | Implemented; visibility bug fixed in batch 1 |
-| Shipment draft/outbox | Implemented; no real carrier |
-| Carrier integration + status sync | **Not implemented — blocked** |
-| Platform admin | Basic store list/search only; no suspend/activate, no audit, no shipment monitoring |
-| Store customization, tracking pixels, variants | Not implemented |
+## Fixed this session (all deployed)
+- Placed COD orders were invisible to merchants (no Aimeos delivery job) → worker loop.
+- COD orders depended on the browser reaching the confirmation page → `MawkebCod` decorator.
+- Every logged-in merchant got HTTP 500 on the dashboard and product edit (broken Blade) →
+  fixed + build-time Blade compile check.
+- Merchants were linked to their admin group by code, not ID → fixed + repair command.
+- Products saved in MAWKEB screens did not appear in the storefront (cache, no category).
+- Signed links failed behind Railway's proxy (`TRUSTED_PROXIES=*`).
+- Customer logins hit a 403 on the merchant dashboard.
+- Registration could leave orphaned stores → rollback.
+- Builds were not reproducible → `composer.lock` committed.
 
 ## Known risks / bugs
-- **No `composer.lock`** and `aimeos/aimeos-laravel: dev-master` with `minimum-stability: dev`:
-  every build may pull different code. Needs a lockfile generated where Packagist is reachable.
-- Timezone is `Asia/Amman`; Palestinian merchants may expect `Asia/Hebron` (same offset most
-  of the year, DST dates can differ). Decide before reporting daily numbers commercially.
-- COD orders whose customer never reaches the confirmation page keep payment `-1` and are
-  treated as abandoned (Aimeos behaviour). Verify on staging.
-- Product images: JPEG/PNG only, 2 MB; media stored on one volume (no per-tenant path check
-  beyond Aimeos media records).
-- Platform admin and customer/merchant role separation lack automated tests.
-- `/merchant/dashboard` "advanced admin" links expose raw Aimeos jqadm to merchants.
+- Sessions were file-based and lost on every deploy; database sessions migration added —
+  staging switched to `SESSION_DRIVER=database` in the same batch.
+- Storefront (customer side) still uses the original Aimeos checkout: 4 steps, asks for
+  fields a COD customer does not need, shows an empty delivery step when the zone is not
+  served. Needs the single-page mobile checkout (next priority).
+- Old Breeze feature tests in `tests/Feature` do not match the multi-store setup and fail;
+  the E2E scripts and build checks are the current safety net.
+- Registration rollback path is implemented but not exercised by a test.
+- Timezone `Asia/Amman` vs `Asia/Hebron` — decide before commercial daily reports.
+- Platform admin lacks suspend/activate, audit log and shipment monitoring.
 
 ## External blockers
-1. Push access to `x079x/aimeos` for this assistant session (to deploy batch 1).
-2. Railway access (logs/variables) — not available in this session.
-3. SMTP credentials for real verification emails.
-4. MAWKEB/LogesTechs API documentation + sandbox credentials (INTEGRATION.md).
-5. Approved commercial delivery prices per region (never invented).
+1. SMTP credentials for real verification and order emails.
+2. MAWKEB/LogesTechs API documentation + sandbox credentials (INTEGRATION.md).
+3. Approved commercial delivery prices per region (test stores use synthetic fees).
 
 ## Next priorities
-1. Deploy batch 1 to staging; read build + runtime logs; run the TESTING.md walk.
-2. Commit a `composer.lock`.
-3. Automated feature tests with PostgreSQL in CI (registration, isolation, orders, outbox).
-4. Onboarding checklist from real state; single-page mobile COD checkout; order notes.
-5. Platform admin: shipment failures, store suspension with audit log.
+1. Single-page mobile COD checkout + thank-you page + "we don't deliver here" message.
+2. Storefront visual identity per store (logo, colours, WhatsApp button).
+3. Platform admin: merchants, verification, stores, orders volume, failed shipments, audit.
+4. Real carrier driver as soon as documentation arrives.

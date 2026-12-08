@@ -35,3 +35,26 @@ outbox retry/backoff state machine, mock-carrier idempotency (33 assertions on 2
 ## Not yet automated (needs a running database in CI)
 Registration POST + rollback, login redirect for customers, merchant isolation on every
 route, order placement, stock reservation, outbox processing with the mock carrier.
+
+## Verified end-to-end runs (2026-12-08)
+
+### Local copy (PostgreSQL 16, PHP 8.3, same composer.lock)
+Register (with phone) → verify → enable COD + zones → create product with image → publish →
+storefront shows it only in its own store → guest checkout (West Bank) offers only the West
+Bank zone at the configured fee → summary 178 + 20 = 198 → order saved with payment
+authorized, stock 10 → 8 → `aimeos:jobs order/service/delivery` moves it to pending →
+merchant order list, dashboard figures and order page correct → second merchant gets 404 on
+the first merchant's order, shipment draft and product edit, and 404 on PATCH/POST attempts
+with a valid CSRF token → shipment queued (`not_configured`), duplicate queue is a no-op,
+mock carrier submits once with a tracking ID and audit events.
+
+### Staging (https://mawkeb-stores-staging.up.railway.app)
+Store `mawkeb-e2e-test` (test data, fictional product): register → staging verification
+link → COD + West Bank + Jerusalem enabled (synthetic test fees 20/30, not commercial
+prices) → product published → guest orders: West Bank 2 × 89 + 20 = 198, Jerusalem
+89 + 30 = 119; Haifa (interior zone disabled) is offered no delivery option → stock 10 → 7 →
+both orders reached "pending" through the background worker within a minute → dashboard
+sales value 317 → second store `mawkeb-e2e-test-two` gets 404 on the first store's order,
+shipment draft, product edit and status update.
+
+Reusable script: `tests/e2e/guest-checkout.sh BASE STORE PRODUCT_ID QTY STATE [COUNTRY]`.

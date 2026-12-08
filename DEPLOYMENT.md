@@ -12,10 +12,11 @@
 1. Node 22 builds Vite assets.
 2. PHP 8.5 image; PHP lint of `app config routes database`.
 3. `deploy/check-regions.php`, `deploy/check-shipment.php` (no vendor needed) — build fails on error.
-4. `composer install --no-dev` (no lockfile yet — see PROJECT_STATUS.md risks).
+4. `composer install --no-dev` from the committed `composer.lock`.
+5. `deploy/check-views.php` compiles every Blade view and lints the result — build fails on error.
 
 ## Start (deploy/start.sh)
-migrate (retries) → `aimeos:setup` → `mawkeb:locale` → staging demo catalog →
+migrate (retries) → `aimeos:setup` → `mawkeb:locale` → `mawkeb:repair-groups` → staging demo catalog →
 optional admin account → `deploy/runtime-check.php` → Apache, plus background:
 `deploy/http-check.php` and the order/shipment worker loop.
 
@@ -34,6 +35,7 @@ optional admin account → `deploy/runtime-check.php` → Apache, plus backgroun
 | `MAWKEB_ORDER_WORKER` | `1` (default) runs the background loop, `0` disables it |
 | `MAWKEB_JOB_INTERVAL` | seconds between worker runs, default 60 |
 | `MAWKEB_ORDER_JOBS` | Aimeos jobs to run, default `order/service/delivery` |
+| `TRUSTED_PROXIES` | `*` on Railway: the app is only reachable through Railway's edge proxy; needed so signed links (email verification, password reset) validate against the https URL |
 | `RAILWAY_ENVIRONMENT_NAME` | set by Railway; `staging` enables staging-only behaviour |
 
 ### Staging account verification
