@@ -160,6 +160,9 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
             'siteid' => $this->siteid($request),
         ]);
+        if ($request->filled('mobile')) {
+            $user->forceFill(['mobile' => preg_replace('/[^0-9+]/', '', (string) $request->input('mobile'))])->save();
+        }
         $this->provisionedUser = (string) $user->getKey();
 
         if( config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) )
@@ -197,6 +200,7 @@ class RegisteredUserController extends Controller
         if( config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) ) {
             $rules['name'] = ['required', 'string', 'max:100'];
             $rules['store_name'] = ['required', 'string', 'max:100'];
+            $rules['mobile'] = ['required', 'string', 'max:20', 'regex:/^\+?[0-9][0-9 \-]{7,18}$/'];
             $rules['code'] = ['required', 'string', 'min:3', 'max:50', 'unique:mshop_locale_site,code', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'not_in:default,admin,merchant,api,www,mail,shop'];
         } else {
             $rules['name'] = ['required', 'string', 'max:255'];

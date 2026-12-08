@@ -42,6 +42,16 @@
             <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
 
+        @if(config('app.shop_multishop') && config('app.shop_registration'))
+        <!-- Phone -->
+        <div class="mt-4">
+            <x-label for="mobile" :value="'رقم الهاتف (واتساب)'" />
+            <x-input id="mobile" class="block mt-1 w-full" type="tel" name="mobile" dir="ltr" inputmode="tel" :value="old('mobile')" autocomplete="tel" placeholder="05XXXXXXXX" maxlength="20" required />
+            <p class="text-sm text-gray-500 mt-1">نتواصل معك عليه بخصوص الشحن والتحصيل.</p>
+            <x-input-error :messages="$errors->get('mobile')" class="mt-2" />
+        </div>
+        @endif
+
         <!-- Password -->
         <div class="mt-4">
             <x-label for="password" :value="'كلمة المرور'" />
