@@ -40,4 +40,19 @@ a2enmod mpm_prefork
 php deploy/runtime-check.php || echo 'WARNING: MawkeB runtime verification failed; see deployment logs'
 apache2ctl configtest
 (php deploy/http-check.php || echo 'WARNING: MawkeB HTTP verification failed') &
+# Aimeos only moves placed COD orders from "unfinished" to "pending" delivery when the
+# order/service/delivery job runs. Without this loop new orders never enter the
+# merchant workflow. Runs as www-data so log/cache files stay writable by Apache.
+if [ "${MAWKEB_ORDER_WORKER:-1}" = 1 ]; then
+  (
+    sleep 20
+    while true; do
+      runuser -u www-data -- timeout 300 php artisan aimeos:jobs "${MAWKEB_ORDER_JOBS:-order/service/delivery}" \
+        || echo 'WARNING: MawkeB order job run failed'
+      runuser -u www-data -- timeout 300 php artisan mawkeb:shipments \
+        || echo 'WARNING: MawkeB shipment outbox run failed'
+      sleep "${MAWKEB_JOB_INTERVAL:-60}"
+    done
+  ) &
+fi
 exec apache2-foreground

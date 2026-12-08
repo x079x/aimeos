@@ -17,6 +17,11 @@ $check(\Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('code',
 foreach (['mawkeb.home','mawkeb.dashboard','mawkeb.products','mawkeb.orders','mawkeb.settings','aimeos_home'] as $name) {
     $check(\Illuminate\Support\Facades\Route::has($name), 'route '.$name);
 }
+$check(\Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments') && \Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipment_events'), 'shipment outbox tables');
+$check(\Illuminate\Support\Facades\Route::has('mawkeb.orders.shipment.queue'), 'route mawkeb.orders.shipment.queue');
+$check(getenv('RAILWAY_ENVIRONMENT_NAME') === 'staging' || config('mawkeb.staging_verify_link') === false, 'staging verification helper disabled outside staging');
+$check(config('mawkeb.carrier.driver') !== 'mock' || getenv('RAILWAY_ENVIRONMENT_NAME') !== 'production', 'mock carrier never enabled in production');
+echo 'MAWKEB CHECK: operational orders without delivery job yet = '.\Illuminate\Support\Facades\DB::table('mshop_order')->where('statusdelivery',-1)->where('statuspayment','>=',4)->count().PHP_EOL;
 echo 'MAWKEB CHECK: demo products = '.\Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid',$locale->getSiteId())->count().PHP_EOL;
 
 $manager = \Aimeos\MShop::create($context, 'service');

@@ -56,15 +56,14 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     $params = ['locale' => 'ar', 'site' => $code];
     $verified = $user->hasVerifiedEmail();
     $hasSite = $site !== null;
-    if ($verified && $hasSite && !$user->superuser) {
-        abort_unless(app('\\Aimeos\\Shop\\Base\\Support')->checkUserGroup($user, ['admin', 'editor']), 403);
+    if ($hasSite && !$user->superuser && !app('\\Aimeos\\Shop\\Base\\Support')->checkUserGroup($user, ['admin', 'editor'])) {
+        // Customer accounts share the login form with merchants: send them to their
+        // own store account instead of failing with 403 on the merchant dashboard.
+        return redirect()->route('aimeos_shop_account', $params);
     }
     $counts = [];
     if ($verified && $hasSite) {
-        $counts['products'] = \Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid', (string) $site->siteid)->count();
-        $counts['orders'] = \Illuminate\Support\Facades\DB::table('mshop_order')->where('siteid', (string) $site->siteid)->count();
-        $counts['active'] = \Illuminate\Support\Facades\DB::table('mshop_product')->where('siteid', (string) $site->siteid)->where('status', 1)->count();
-        $counts['pending'] = \Illuminate\Support\Facades\DB::table('mshop_order')->where('siteid', (string) $site->siteid)->where('statusdelivery', 1)->count();
+        $counts = \App\Support\MerchantMetrics::forSite((string) $site->siteid);
     }
     return view('mawkeb.dashboard', [
         'user' => $user, 'verified' => $verified, 'hasSite' => $hasSite,
@@ -103,6 +102,8 @@ Route::middleware('auth')->prefix('merchant')->group(function () {
     Route::post('products', [\App\Http\Controllers\MawkebMerchantController::class, 'storeProduct'])->name('mawkeb.products.store');
     Route::get('products/{id}/edit', [\App\Http\Controllers\MawkebMerchantController::class, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
     Route::patch('products/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'updateProduct'])->whereNumber('id')->name('mawkeb.products.update');
+    Route::post('orders/{id}/shipment', [\App\Http\Controllers\MawkebMerchantController::class, 'queueShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.queue');
+    Route::post('orders/{id}/shipment/retry', [\App\Http\Controllers\MawkebMerchantController::class, 'retryShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.retry');
     Route::get('orders/{id}/shipment-draft', [\App\Http\Controllers\MawkebMerchantController::class, 'shipmentDraft'])->whereNumber('id')->name('mawkeb.orders.shipment');
     Route::get('orders/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
     Route::get('orders', [\App\Http\Controllers\MawkebMerchantController::class, 'orders'])->name('mawkeb.orders');

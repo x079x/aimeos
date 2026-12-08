@@ -17,6 +17,8 @@ class EmailVerificationPromptController extends Controller
     {
         return $request->user()->hasVerifiedEmail()
                     ? redirect()->route('mawkeb.dashboard')
-                    : view('auth.verify-email');
+                    : view('auth.verify-email', [
+                        'stagingLink' => \App\Support\StagingVerification::linkFor($request->user()),
+                    ]);
     }
 }

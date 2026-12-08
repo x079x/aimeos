@@ -38,14 +38,71 @@ class RegisteredUserController extends Controller
         $request->merge(['code' => strtolower(trim((string)$request->input('code')))]);
         $this->check($request);
 
-        $user = $this->user($request);
+        try {
+            $user = $this->user($request);
+        } catch (\Illuminate\Validation\ValidationException $error) {
+            $this->rollbackProvisioning();
+            throw $error;
+        } catch (\Throwable $error) {
+            // Never leave an orphaned store or a half-created merchant account behind.
+            $this->rollbackProvisioning();
+            report($error);
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'code' => 'تعذر إنشاء المتجر حالياً ولم يتم حفظ أي بيانات. حاول مرة أخرى بعد قليل.',
+            ]);
+        }
 
-        event(new Registered($user));
+        try {
+            event(new Registered($user));
+        } catch (\Throwable $error) {
+            // A mail transport failure must not break an otherwise complete registration;
+            // the merchant can request a new verification link from the dashboard.
+            report($error);
+        }
 
         Auth::login($user);
+        $request->session()->regenerate();
 
-        $params = config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) && $request->code ? ['site' => $request->code] : [];
         return redirect()->route('mawkeb.dashboard');
+    }
+
+
+    /** Aimeos site item ID created during the current registration, if any. */
+    private ?string $provisionedSite = null;
+
+    /** Laravel user ID created during the current registration, if any. */
+    private ?string $provisionedUser = null;
+
+
+    /**
+     * Removes everything created by a failed registration attempt.
+     * Deleting an Aimeos site also clears all data stored for that site.
+     */
+    protected function rollbackProvisioning(): void
+    {
+        if ($this->provisionedUser !== null) {
+            try {
+                foreach (['users_list', 'users_address', 'users_property'] as $table) {
+                    if (\Illuminate\Support\Facades\Schema::hasTable($table)) {
+                        \Illuminate\Support\Facades\DB::table($table)->where('parentid', $this->provisionedUser)->delete();
+                    }
+                }
+                User::whereKey($this->provisionedUser)->delete();
+            } catch (\Throwable $error) {
+                report($error);
+            }
+        }
+
+        if ($this->provisionedSite !== null) {
+            try {
+                $context = app('aimeos.context')->get(false);
+                \Aimeos\MShop::create($context, 'locale/site')->delete($this->provisionedSite);
+            } catch (\Throwable $error) {
+                report($error);
+            }
+        }
+
+        $this->provisionedUser = $this->provisionedSite = null;
     }
 
 
@@ -70,6 +127,7 @@ class RegisteredUserController extends Controller
             $code = $request->code;
             $item = $manager->create()->setCode( $code )->setLabel( strip_tags($request->input('store_name', $code)) )->setStatus( 1 );
             $site = $manager->insert( $item, $root->getId() );
+            $this->provisionedSite = (string) $site->getId();
 
             \Aimeos\Setup::use( new \Aimeos\Bootstrap() )->context( $context )->verbose( '' )->up( $code );
 
@@ -102,6 +160,7 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
             'siteid' => $this->siteid($request),
         ]);
+        $this->provisionedUser = (string) $user->getKey();
 
         if( config( 'app.shop_multishop' ) && config( 'app.shop_registration' ) )
         {

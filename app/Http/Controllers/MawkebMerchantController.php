@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\OrderStatus;
 
 class MawkebMerchantController extends Controller
 {
@@ -34,10 +35,6 @@ class MawkebMerchantController extends Controller
         $item->addListItem('text',$link,$text);
     }
 
-    private const DELIVERY_STATUS = [
-        -1 => 'غير مكتمل', 0 => 'محذوف', 1 => 'قيد الانتظار', 2 => 'قيد التجهيز',
-        3 => 'تم الإرسال', 4 => 'تم التسليم', 5 => 'مفقود', 6 => 'مرفوض', 7 => 'مرتجع',
-    ];
 
     private const SERVICES = [
         'mawkeb-cod' => ['payment', 'PostPay', 'الدفع عند الاستلام'],
@@ -291,7 +288,41 @@ class MawkebMerchantController extends Controller
         abort_unless($order, 404);
         $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get(['name','prodcode','quantity','price','currencyid']);
         $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','firstname','lastname','mobile','telephone','city','state','address1','address2','address3']);
-        return response()->view('mawkeb.order-details', compact('site','order','products','addresses') + ['states' => self::DELIVERY_STATUS])->header('Cache-Control','private, no-store');
+        $services = DB::table('mshop_order_service')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','code','name']);
+        $codAmount = null;
+        try { $codAmount = \App\Support\ShipmentDraft::codAmount($order, $services); } catch (\DomainException $e) {}
+        $shipment = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments') ? \App\Logistics\ShipmentOutbox::forOrder((string)$site->siteid, $order->id) : null;
+        $shipmentEvents = $shipment ? \App\Logistics\ShipmentOutbox::events((string)$site->siteid, (int)$shipment->id) : collect();
+        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents') + ['states' => OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
+    }
+
+    public function queueShipment(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $order = DB::table('mshop_order')->where('siteid',$site->siteid)->where('id',$id)->first();
+        abort_unless($order,404);
+        $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get();
+        $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get();
+        $services = DB::table('mshop_order_service')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','code']);
+        try {
+            $draft = \App\Support\ShipmentDraft::make($site,$order,$addresses,$products,$services);
+        } catch (\DomainException $error) {
+            return back()->withErrors(['shipment'=>$error->getMessage()]);
+        }
+        if ($draft['cod_amount'] === null) {
+            return back()->withErrors(['shipment'=>'تعذر تحديد مبلغ التحصيل لهذا الطلب. راجع طريقة الدفع قبل إرسال الشحنة.']);
+        }
+        $row = \App\Logistics\ShipmentOutbox::enqueue($site, $order, $draft, \App\Logistics\ShipmentOutbox::carrier(), 'merchant:'.$request->user()->getKey());
+        return back()->with('success', \App\Logistics\ShipmentState::LABELS[$row->state] ?? 'تمت إضافة الشحنة.');
+    }
+
+    public function retryShipment(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $row = \App\Logistics\ShipmentOutbox::forOrder((string)$site->siteid, $id);
+        abort_unless($row, 404);
+        $ok = \App\Logistics\ShipmentOutbox::retry($row, 'merchant:'.$request->user()->getKey());
+        return $ok ? back()->with('success','تمت إعادة الشحنة إلى قائمة الإرسال.') : back()->withErrors(['shipment'=>'لا يمكن إعادة المحاولة لهذه الحالة.']);
     }
 
     public function shipmentDraft(Request $request, string $id)
@@ -301,8 +332,9 @@ class MawkebMerchantController extends Controller
         abort_unless($order,404);
         $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get();
         $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get();
+        $services = DB::table('mshop_order_service')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','code']);
         try {
-            $draft = \App\Support\ShipmentDraft::make($site,$order,$addresses,$products);
+            $draft = \App\Support\ShipmentDraft::make($site,$order,$addresses,$products,$services);
         } catch (\DomainException $error) {
             return back()->withErrors(['shipment'=>$error->getMessage()]);
         }
@@ -315,12 +347,13 @@ class MawkebMerchantController extends Controller
     public function updateDelivery(Request $request, string $id)
     {
         $site = $this->site($request);
-        $data = $request->validate(['delivery' => ['required', 'integer', 'between:1,7'], 'previous' => ['required', 'integer']]);
+        $data = $request->validate(['delivery' => ['required', 'integer', 'between:1,7'], 'previous' => ['required', 'integer', 'between:-1,7']]);
         abort_unless(DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
         $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'order');
         $order = $manager->get($id);
         abort_unless($order->getSiteId() === (string) $site->siteid, 403);
-        if ($order->getStatusDelivery() !== (int) $data['previous'] || $order->getStatusDelivery() < 1) {
+        if ($order->getStatusDelivery() !== (int) $data['previous']
+            || !OrderStatus::canMerchantSet($order->getStatusDelivery(), $order->getStatusPayment(), (int) $data['delivery'])) {
             return back()->withErrors(['delivery' => 'تغيرت حالة الطلب أو لم يكتمل. راجع الحالة الحالية.']);
         }
         $manager->save($order->setStatusDelivery((int) $data['delivery']));
@@ -349,12 +382,23 @@ class MawkebMerchantController extends Controller
                 if (ctype_digit($q) && strlen($q) < 18) { $query->orWhere('id', (int) $q); }
             });
         }
-        $query->where(function ($scope) {
-            $scope->where('statusdelivery','>=',1);
-        });
-        $status = $request->validate(['delivery' => ['nullable', 'integer', 'between:1,7']])['delivery'] ?? null;
-        if ($status !== null) {
-            $query->where('statusdelivery', $status);
+        $query->where(OrderStatus::scope('mshop_order'));
+        $filters = $request->validate([
+            'delivery' => ['nullable', 'in:new,1,2,3,4,5,6,7'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+        $status = $filters['delivery'] ?? null;
+        if ($status === OrderStatus::FILTER_NEW) {
+            $query->where('statusdelivery', OrderStatus::DELIVERY_UNFINISHED);
+        } elseif ($status !== null) {
+            $query->where('statusdelivery', (int) $status);
+        }
+        if (!empty($filters['from'])) {
+            $query->where('ctime', '>=', $filters['from'].' 00:00:00');
+        }
+        if (!empty($filters['to'])) {
+            $query->where('ctime', '<=', $filters['to'].' 23:59:59');
         }
         $columns = ['id', 'invoiceno', 'ctime', 'price', 'costs', 'currencyid', 'statuspayment', 'statusdelivery'];
         if ($request->query('format') === 'csv') {
@@ -377,6 +421,6 @@ class MawkebMerchantController extends Controller
             }, 'mawkeb-orders.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
         }
         $rows = $query->orderByDesc('id')->paginate(25, $columns)->withQueryString();
-        return response()->view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q,'states'=>array_filter(self::DELIVERY_STATUS,fn($key)=>$key>0,ARRAY_FILTER_USE_KEY)])->header('Cache-Control','private, no-store');
+        return response()->view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q,'states'=>[OrderStatus::FILTER_NEW=>'طلب جديد'] + OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
     }
 }

@@ -8,6 +8,12 @@
     @else
         <p class="mb-4 text-sm text-gray-600">افتح رابط التأكيد في بريدك الإلكتروني أو اطلب إرساله مجدداً.</p>
     @endif
+    @if(!empty($stagingLink))
+        <div class="mb-4 rounded-lg border border-dashed border-orange-400 bg-orange-50 p-3 text-sm text-gray-800" role="note">
+            <b>بيئة الاختبار فقط:</b> لأن البريد غير مفعّل بعد، يمكنك تأكيد الحساب من الرابط التالي. هذا الخيار لا يعمل في النسخة الفعلية.
+            <div class="mt-3"><a class="inline-block rounded-md bg-orange-600 px-4 py-2 font-bold text-white" href="{{ $stagingLink }}">تأكيد الحساب (اختبار)</a></div>
+        </div>
+    @endif
     @unless(in_array(config('mail.default'), ['array', 'log'], true))
         <form method="POST" action="{{ airoute('verification.send') }}">@csrf<x-primary-button>إعادة إرسال رابط التأكيد</x-primary-button></form>
     @endunless

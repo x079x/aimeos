@@ -80,3 +80,15 @@ Artisan::command('mawkeb:demo-catalog', function () {
         throw $error;
     }
 })->purpose('Populate an empty default preview shop with three sample products');
+
+Artisan::command('mawkeb:shipments {--limit=20}', function () {
+    if (!\Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments')) {
+        return;
+    }
+    $carrier = \App\Logistics\ShipmentOutbox::carrier();
+    $activated = \App\Logistics\ShipmentOutbox::activate($carrier);
+    $calls = \App\Logistics\ShipmentOutbox::process($carrier, max(1, (int) $this->option('limit')));
+    if ($activated || $calls) {
+        $this->info("MAWKEB shipments: activated {$activated}, carrier calls {$calls} ({$carrier->name()})");
+    }
+})->purpose('Submit queued MAWKEB shipments to the configured carrier with retries');
