@@ -106,6 +106,7 @@ class MawkebMerchantController extends Controller
             $manager->rollback();
             throw $error;
         }
+        $context->cache()->deleteByTags(['service']);
         return redirect()->route('mawkeb.settings')->with('success', 'تم حفظ خيارات الدفع والتوصيل.');
     }
 
@@ -171,12 +172,25 @@ class MawkebMerchantController extends Controller
                     $item->addListItem('catalog', $link, $category);
                 }
             }
-            $manager->save($item);
+            if (!$request->input('category') && $item->getListItems('catalog', 'default', null, false)->isEmpty()) {
+                // Products only appear in the storefront when linked to a category:
+                // fall back to the store's root category so a published product is visible.
+                $root = DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('status', 1)->orderBy('nleft')->value('id');
+                if ($root) {
+                    $category = \Aimeos\MShop::create($context, 'catalog')->get((string) $root);
+                    abort_unless($category->getSiteId() === (string) $site->siteid, 403);
+                    $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
+                    $item->addListItem('catalog', $link, $category);
+                }
+            }
+            $item = $manager->save($item);
             $manager->commit();
         } catch (\Throwable $error) {
             $manager->rollback();
             throw $error;
         }
+        // Storefront HTML is cached by Aimeos; drop entries showing this store's catalog.
+        $context->cache()->deleteByTags(['product', 'product-'.$item->getId(), 'catalog']);
     }
 
     public function createProduct(Request $request)

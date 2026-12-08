@@ -314,6 +314,7 @@ return array_replace_recursive( $multiroute, $multishop + [
         'service' => [
             'provider' => [
                 'delivery' => ['decorators' => ['MawkeBRegion']],
+                'payment' => ['decorators' => ['MawkebCod']],
             ],
         ],
 		'locale' => [
