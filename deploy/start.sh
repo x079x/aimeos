@@ -26,6 +26,7 @@ until php artisan migrate --force; do
 done
 php artisan aimeos:setup
 php artisan mawkeb:locale
+php artisan mawkeb:repair-groups || echo 'WARNING: MawkeB group link repair failed'
 if [ "${RAILWAY_ENVIRONMENT_NAME:-}" = staging ]; then
   php artisan mawkeb:demo-catalog || echo 'WARNING: Demo catalog seed failed; starting web service anyway'
 fi

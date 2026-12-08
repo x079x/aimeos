@@ -12,7 +12,7 @@ COPY --from=assets /app/public/build ./public/build
 ENV COMPOSER_ALLOW_SUPERUSER=1
 RUN find app config routes database -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
 RUN php deploy/check-regions.php && php deploy/check-shipment.php
-RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/tmp bootstrap/cache public/aimeos && php artisan package:discover && php artisan vendor:publish --tag=public --force && chown -R www-data:www-data storage bootstrap/cache public/aimeos
+RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/tmp bootstrap/cache public/aimeos && php artisan package:discover && php deploy/check-views.php && php artisan vendor:publish --tag=public --force && chown -R www-data:www-data storage bootstrap/cache public/aimeos
 RUN sed -i 's|/var/www/html|/var/www/html/public|g' /etc/apache2/sites-available/000-default.conf && printf '<Directory /var/www/html/public>\nAllowOverride All\nRequire all granted\n</Directory>\n' > /etc/apache2/conf-available/mawkeb.conf && a2enconf mawkeb
 COPY deploy/start.sh /usr/local/bin/mawkeb-start
 RUN chmod +x /usr/local/bin/mawkeb-start

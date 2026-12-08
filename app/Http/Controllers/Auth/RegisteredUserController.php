@@ -170,7 +170,8 @@ class RegisteredUserController extends Controller
             $manager = \Aimeos\MShop::create( $context, 'customer' );
 
             $group = \Aimeos\MShop::create( $context, 'group' )->find( config( 'app.shop_permission', 'admin' ) );
-            $customer = $manager->get( $user->id, ['group'] )->setGroups( [$group->getId() => $group->getCode()]);
+            // Aimeos stores the values of setGroups() as list refids and checks them against group IDs.
+            $customer = $manager->get( $user->id, ['group'] )->setGroups( [$group->getId()] );
 
             $manager->save( $customer );
         }

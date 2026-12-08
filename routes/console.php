@@ -92,3 +92,27 @@ Artisan::command('mawkeb:shipments {--limit=20}', function () {
         $this->info("MAWKEB shipments: activated {$activated}, carrier calls {$calls} ({$carrier->name()})");
     }
 })->purpose('Submit queued MAWKEB shipments to the configured carrier with retries');
+
+Artisan::command('mawkeb:repair-groups', function () {
+    // Registrations before 2026-12-08 linked merchants to their group by code instead of ID,
+    // so Aimeos never recognised them as store admins. Re-point those links to the group ID
+    // of the same site. Idempotent; touches only group links whose refid is a group code.
+    $rows = \Illuminate\Support\Facades\DB::table('users_list as l')
+        ->join('mshop_group as g', function ($join) {
+            $join->on('g.code', '=', 'l.refid')->on('g.siteid', '=', 'l.siteid');
+        })
+        ->where('l.domain', 'group')
+        ->get(['l.id', 'l.parentid', 'l.siteid', 'l.refid', 'g.id as group_id']);
+    $fixed = 0;
+    foreach ($rows as $row) {
+        $exists = \Illuminate\Support\Facades\DB::table('users_list')->where('parentid', $row->parentid)
+            ->where('siteid', $row->siteid)->where('domain', 'group')->where('refid', (string) $row->group_id)->exists();
+        if ($exists) {
+            \Illuminate\Support\Facades\DB::table('users_list')->where('id', $row->id)->delete();
+        } else {
+            \Illuminate\Support\Facades\DB::table('users_list')->where('id', $row->id)->update(['refid' => (string) $row->group_id, 'key' => 'group|default|'.$row->group_id]);
+        }
+        $fixed++;
+    }
+    $this->info("MAWKEB group links repaired: {$fixed}");
+})->purpose('Repair merchant group links stored by code instead of group ID');
