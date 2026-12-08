@@ -15,8 +15,13 @@ Aimeos *site*. Arabic/RTL by default, currency ILS, Cash on Delivery only.
   Never trust IDs from the request without re-checking `siteid`.
 - Never invent carrier API endpoints, fields, region IDs, status codes or delivery prices.
 - Never mark a shipment as sent unless the carrier confirmed it with a tracking ID.
-- Never disable authentication or email verification globally. The only bypass is the
-  staging-only helper in `config/mawkeb.php` (see DEPLOYMENT.md).
+- Never disable authentication. E-mail flows are off by owner decision (2026-12-08): stores and
+  accounts are created manually (platform console, or a store owner adding staff) and are marked
+  verified at creation; public self-registration is closed (`MAWKEB_PUBLIC_REGISTRATION`).
+  Do not add flows that depend on e-mail delivery without asking the owner.
+- Platform admins land on `/merchant/platform`; they work inside a store only after choosing
+  "manage store" (session `mawkeb_manage_site`, see `App\Support\CurrentStore`). The default
+  store is `MAWKEB_DEFAULT_STORE` (sadeem) and cannot be deleted from the console.
 - Do not commit secrets. Do not reset the database or delete merchant data/media.
 - No paid services, plan upgrades or real shipments without explicit owner approval.
 - Demo products are fictional (headphones 89 ₪, backpack 65 ₪, watch 120 ₪). Never use the

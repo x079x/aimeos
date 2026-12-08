@@ -5,8 +5,9 @@
 <div class="stack">
     <div class="section-head row">
         <div><h2>الفريق والصلاحيات</h2><p>أضف موظفيك، وكل واحد يرى ويعدّل فقط ما تسمح له به.</p></div>
-        <a class="btn" href="#invite">@include('mawkeb.partials.icon', ['name' => 'plus'])دعوة موظف</a>
+        <a class="btn" href="#invite">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة موظف</a>
     </div>
+    @include('mawkeb.partials.credentials')
 
     @if(session('invite_link'))
         <section class="panel invite-ready" role="status">
@@ -42,6 +43,7 @@
                             <select id="role-{{ $m->id }}" name="role" onchange="this.form.submit()">
                                 @foreach($assignable as $key => [$label])<option value="{{ $key }}" @selected($role === $key)>{{ $label }}</option>@endforeach
                             </select>
+                            <button class="btn ghost small" name="reset_password" value="1" type="submit" onclick="return confirm('إنشاء كلمة مرور جديدة لـ {{ $m->name }}؟ سيُسجَّل خروجه من كل الأجهزة.')">كلمة مرور جديدة</button>
                             @if($m->mawkeb_disabled_at)
                                 <span class="badge bad">موقوف</span>
                                 <button class="btn ghost small" name="status" value="active" type="submit">تفعيل</button>
@@ -78,12 +80,21 @@
     @endif
 
     <section class="panel" id="invite">
-        <h3>دعوة موظف جديد</h3>
-        <p class="sub">ننشئ لك رابطاً خاصاً ترسله للموظف، فيختار كلمة مروره ويدخل مباشرة إلى لوحة متجرك.</p>
+        <h3>إضافة موظف</h3>
+        <p class="sub">أنشئ له حساباً بكلمة مرور وأرسل له بيانات الدخول، أو أرسل له رابطاً يختار منه كلمة مروره بنفسه.</p>
         <form method="post" action="{{ route('mawkeb.team.invite') }}" novalidate>@csrf
+            <div class="seg" role="radiogroup" aria-label="طريقة الإضافة">
+                <label><input type="radio" name="method" value="account" @checked(old('method', 'account') === 'account')><span>حساب بكلمة مرور</span></label>
+                <label><input type="radio" name="method" value="link" @checked(old('method') === 'link')><span>رابط دعوة</span></label>
+            </div>
             <div class="row-2">
-                <div class="field @error('name') has-err @enderror"><label for="inv-name">اسم الموظف <span class="muted">(اختياري)</span></label><input id="inv-name" name="name" maxlength="80" value="{{ old('name') }}"></div>
-                <div class="field @error('email') has-err @enderror"><label for="inv-email">بريد الموظف</label><input id="inv-email" name="email" type="email" dir="ltr" maxlength="191" value="{{ old('email') }}" required>@error('email')<p class="error">{{ $message }}</p>@enderror<p class="help">يستخدمه الموظف لتسجيل الدخول.</p></div>
+                <div class="field @error('name') has-err @enderror"><label for="inv-name">اسم الموظف</label><input id="inv-name" name="name" maxlength="80" value="{{ old('name') }}">@error('name')<p class="error">{{ $message }}</p>@enderror</div>
+                <div class="field @error('email') has-err @enderror"><label for="inv-email">بريد الدخول</label><input id="inv-email" name="email" type="email" dir="ltr" maxlength="191" value="{{ old('email') }}" required>@error('email')<p class="error">{{ $message }}</p>@enderror<p class="help">يستخدمه الموظف لتسجيل الدخول فقط، لا نرسل له رسائل.</p></div>
+            </div>
+            <div class="field @error('password') has-err @enderror" data-method="account">
+                <label for="inv-pass">كلمة المرور <span class="muted">(اتركها فارغة لننشئ واحدة قوية)</span></label>
+                <input id="inv-pass" name="password" type="text" dir="ltr" minlength="8" maxlength="100" autocomplete="new-password">
+                @error('password')<p class="error">{{ $message }}</p>@enderror
             </div>
             <fieldset class="field roles @error('role') has-err @enderror">
                 <legend class="label">الصلاحية</legend>
@@ -101,8 +112,18 @@
                 </div>
                 @error('role')<p class="error">{{ $message }}</p>@enderror
             </fieldset>
-            <button class="btn" type="submit">@include('mawkeb.partials.icon', ['name' => 'link'])إنشاء رابط الدعوة</button>
+            <button class="btn" type="submit" data-label-account="إنشاء الحساب" data-label-link="إنشاء رابط الدعوة">إنشاء الحساب</button>
         </form>
     </section>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var radios = document.querySelectorAll('input[name=method]'), pass = document.querySelector('[data-method=account]'), btn = document.querySelector('#invite button[type=submit]');
+    function sync() { var m = document.querySelector('input[name=method]:checked').value; pass.hidden = m !== 'account'; btn.textContent = btn.dataset['label' + (m === 'account' ? 'Account' : 'Link')]; }
+    radios.forEach(function (r) { r.addEventListener('change', sync); }); sync();
+})();
+</script>
+@endpush

@@ -1,7 +1,7 @@
 @php
     use App\Support\TeamRoles;
     $mkUser = auth()->user();
-    $mkSite = $site ?? \Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('siteid', (string) $mkUser->siteid)->first();
+    $mkSite = $site ?? \App\Support\CurrentStore::site($mkUser);
     $mkCode = $mkSite->code ?? 'default';
     $mkStoreUrl = route('aimeos_home', ['locale' => 'ar', 'site' => $mkCode]);
     $mkActive = $active ?? '';
@@ -20,16 +20,35 @@
             'settings' => ['الإعدادات', 'gear', route('mawkeb.account'), !$mkLocked],
         ], fn ($i) => $i[3]),
     ];
+    $mkPlatform = $mkUser->superuser && $mkActive === 'platform';
     if ($mkUser->superuser) {
         $mkGroups['المنصة'] = ['platform' => ['إدارة المنصة', 'shield', route('mawkeb.platform'), true]];
     }
-    if ($can('settings')) { $mkGroups['التخصيص']['settings'][2] = route('mawkeb.settings.section', 'general'); }
+    if ($mkPlatform) {
+        $mkTab = request()->routeIs('mawkeb.platform.store*') ? 'p-stores' : (request()->routeIs('mawkeb.platform.users*') ? 'p-users'
+            : (request()->routeIs('mawkeb.platform.shipments') ? 'p-shipments' : (request()->routeIs('mawkeb.platform.audit') ? 'p-audit' : 'p-overview')));
+        $mkActive = $mkTab;
+        $mkGroups = [
+            'إدارة المنصة' => [
+                'p-overview' => ['نظرة عامة', 'home', route('mawkeb.platform')],
+                'p-stores' => ['المتاجر', 'store', route('mawkeb.platform.stores')],
+                'p-users' => ['الحسابات', 'users', route('mawkeb.platform.users')],
+                'p-shipments' => ['الشحنات', 'truck', route('mawkeb.platform.shipments')],
+                'p-audit' => ['سجل العمليات', 'shield', route('mawkeb.platform.audit')],
+            ],
+        ];
+        $mkDefault = \Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('code', config('mawkeb.default_store'))->first();
+    }
+    if ($can('settings') && isset($mkGroups['التخصيص']['settings'])) { $mkGroups['التخصيص']['settings'][2] = route('mawkeb.settings.section', 'general'); }
     $mkTabs = array_filter([
         'dashboard' => ['الرئيسية', 'home', route('mawkeb.dashboard')],
         'orders' => $can('orders.view') ? ['الطلبات', 'cart', route('mawkeb.orders')] : null,
         'products' => $can('products.view') ? ['المنتجات', 'box', route('mawkeb.products')] : null,
         'settings' => !$mkLocked ? ['الإعدادات', 'gear', $mkGroups['التخصيص']['settings'][2] ?? route('mawkeb.account')] : null,
     ]);
+    if ($mkPlatform) {
+        $mkTabs = ['p-overview' => ['المنصة', 'home', route('mawkeb.platform')], 'p-stores' => ['المتاجر', 'store', route('mawkeb.platform.stores')], 'p-users' => ['الحسابات', 'users', route('mawkeb.platform.users')]];
+    }
     $mkInitial = mb_substr(trim($mkUser->name ?? '') ?: 'م', 0, 1);
     $mkRole = TeamRoles::label($mkUser);
 @endphp
@@ -52,14 +71,26 @@
 <div class="app">
     <aside class="nav" id="nav" aria-label="القائمة الرئيسية">
         <div class="nav-head">
-            <a class="brand" href="{{ route('mawkeb.dashboard') }}"><span class="brand-mark">م</span><span><b>متاجر موكب</b><small>{{ $mkUser->superuser && $mkActive === 'platform' ? 'إدارة المنصة' : 'لوحة التاجر' }}</small></span></a>
+            <a class="brand" href="{{ route('mawkeb.dashboard') }}"><span class="brand-mark">م</span><span><b>متاجر موكب</b><small>{{ $mkPlatform ? 'إدارة المنصة' : 'لوحة التاجر' }}</small></span></a>
             <button class="icon-btn nav-close" type="button" data-nav-close aria-label="إغلاق القائمة">@include('mawkeb.partials.icon', ['name' => 'close'])</button>
         </div>
-        <a class="store-switch" href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">
-            <span class="store-ava">{{ mb_substr($mkSite->label ?? 'م', 0, 1) }}</span>
-            <span class="store-meta"><b>{{ $mkSite->label ?? 'متجري' }}</b><small class="ltr">/{{ $mkCode }}</small></span>
-            @include('mawkeb.partials.icon', ['name' => 'external'])
-        </a>
+        @if($mkPlatform)
+            @if($mkDefault)
+                <form method="post" action="{{ route('mawkeb.platform.default') }}">@csrf
+                    <button class="store-switch" type="submit">
+                        <span class="store-ava">{{ mb_substr($mkDefault->label, 0, 1) }}</span>
+                        <span class="store-meta"><b>{{ $mkDefault->label }}</b><small>المتجر الافتراضي · ادخل وتحكّم</small></span>
+                        @include('mawkeb.partials.icon', ['name' => 'back'])
+                    </button>
+                </form>
+            @endif
+        @else
+            <a class="store-switch" href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">
+                <span class="store-ava">{{ mb_substr($mkSite->label ?? 'م', 0, 1) }}</span>
+                <span class="store-meta"><b>{{ $mkSite->label ?? 'متجري' }}</b><small class="ltr">/{{ $mkCode }}</small></span>
+                @include('mawkeb.partials.icon', ['name' => 'external'])
+            </a>
+        @endif
         <nav class="nav-groups">
             @foreach($mkGroups as $group => $items)
                 @if(count($items))
@@ -79,16 +110,28 @@
     <div class="scrim" data-nav-close hidden></div>
 
     <div class="main">
+        @if($mkUser->superuser && !$mkPlatform && \App\Support\CurrentStore::managing($mkUser))
+            <div class="mode-bar" role="status">
+                @include('mawkeb.partials.icon', ['name' => 'shield'])
+                <span>تدير متجر <b>{{ $mkSite->label ?? '' }}</b> بصلاحية مدير المنصة</span>
+                <form method="post" action="{{ route('mawkeb.platform.leave') }}">@csrf<button class="btn small" type="submit">رجوع لإدارة المنصة</button></form>
+            </div>
+        @endif
         <header class="topbar">
             <button class="icon-btn menu-btn" type="button" data-nav-open aria-controls="nav" aria-expanded="false" aria-label="القائمة">@include('mawkeb.partials.icon', ['name' => 'menu'])</button>
             <a class="brand mobile-brand" href="{{ route('mawkeb.dashboard') }}"><span class="brand-mark">م</span></a>
-            @if($can('orders.view'))
+            @if($mkPlatform)
+                <form class="top-search" action="{{ route('mawkeb.platform.stores') }}" method="get" role="search">
+                    @include('mawkeb.partials.icon', ['name' => 'search'])
+                    <input type="search" name="q" placeholder="ابحث عن متجر أو تاجر بالاسم أو البريد أو الهاتف" aria-label="بحث في المتاجر" value="{{ request()->routeIs('mawkeb.platform.stores') ? request('q') : '' }}">
+                </form>
+            @elseif($can('orders.view'))
                 <form class="top-search" action="{{ route('mawkeb.orders') }}" method="get" role="search">
                     @include('mawkeb.partials.icon', ['name' => 'search'])
                     <input type="search" name="q" placeholder="ابحث عن طلب برقمه أو اسم الزبون أو هاتفه" aria-label="بحث في الطلبات" value="{{ $mkActive === 'orders' ? request('q') : '' }}">
                 </form>
             @else<span class="grow"></span>@endif
-            <a class="btn ghost small hide-sm" href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'external'])عرض المتجر</a>
+            @unless($mkPlatform)<a class="btn ghost small hide-sm" href="{{ $mkStoreUrl }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'external'])عرض المتجر</a>@endunless
             <div class="usermenu">
                 <button class="user-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-menu>
                     <span class="avatar">{{ $mkInitial }}</span>

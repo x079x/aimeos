@@ -51,7 +51,11 @@ if( $conf['prefix'] )
 
 Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     $user = $request->user();
-    $anySite = \Illuminate\Support\Facades\DB::table('mshop_locale_site')->where('siteid', (string) $user->siteid)->first();
+    if ($user->superuser && !\App\Support\CurrentStore::managing($user)) {
+        // Platform admins land on the platform console; stores are opened from there.
+        return redirect()->route('mawkeb.platform');
+    }
+    $anySite = \App\Support\CurrentStore::site($user);
     $suspended = $anySite && (int) $anySite->status !== 1;
     $site = $suspended ? null : $anySite;
     $code = $site->code ?? 'default';
@@ -87,7 +91,7 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     ]);
 })->middleware(['auth', 'mawkeb.can'])->name('mawkeb.dashboard');
 
-Route::middleware('auth')->prefix('merchant/platform')->group(function () {
+Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant/platform')->group(function () {
     $platform = \App\Http\Controllers\MawkebPlatformController::class;
     Route::get('/', [$platform, 'overview'])->name('mawkeb.platform');
     Route::get('stores', [$platform, 'stores'])->name('mawkeb.platform.stores');
@@ -95,6 +99,14 @@ Route::middleware('auth')->prefix('merchant/platform')->group(function () {
     Route::post('stores/{id}/status', [$platform, 'setStatus'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.platform.store.status');
     Route::get('shipments', [$platform, 'shipments'])->name('mawkeb.platform.shipments');
     Route::get('audit', [$platform, 'audit_log'])->name('mawkeb.platform.audit');
+    Route::get('stores/create', [$platform, 'createStore'])->name('mawkeb.platform.stores.create');
+    Route::post('stores', [$platform, 'storeStore'])->middleware('throttle:20,1')->name('mawkeb.platform.stores.store');
+    Route::post('stores/{id}/manage', [$platform, 'manage'])->whereNumber('id')->name('mawkeb.platform.store.manage');
+    Route::post('default-store', [$platform, 'manageDefault'])->name('mawkeb.platform.default');
+    Route::post('leave-store', [$platform, 'leave'])->name('mawkeb.platform.leave');
+    Route::delete('stores/{id}', [$platform, 'destroy'])->whereNumber('id')->middleware('throttle:10,1')->name('mawkeb.platform.store.destroy');
+    Route::get('users', [$platform, 'users'])->name('mawkeb.platform.users');
+    Route::post('users/{id}', [$platform, 'userUpdate'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.platform.users.update');
 });
 
 Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function () {

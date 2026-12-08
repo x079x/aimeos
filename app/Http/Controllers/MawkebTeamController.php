@@ -35,7 +35,7 @@ class MawkebTeamController extends MawkebMerchantController
     /** Store owner: first non-staff account of the site. */
     private function ownerId(string $siteId): ?int
     {
-        $id = DB::table('users')->where('siteid', $siteId)->whereNull('mawkeb_role')->min('id');
+        $id = DB::table('users')->where('siteid', $siteId)->whereNull('mawkeb_role')->where('superuser', 0)->min('id');
         return $id === null ? null : (int) $id;
     }
 
@@ -73,15 +73,34 @@ class MawkebTeamController extends MawkebMerchantController
     {
         $site = $this->site($request);
         $data = $request->validate([
+            'method' => ['nullable', 'in:account,link'],
             'email' => ['required', 'email', 'max:191'],
-            'name' => ['nullable', 'string', 'max:80'],
+            'name' => ['nullable', 'string', 'max:80', 'required_if:method,account'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
             'role' => ['required', \Illuminate\Validation\Rule::in(array_keys(TeamRoles::assignable()))],
-        ], ['email.required' => 'اكتب بريد الموظف.', 'email.email' => 'البريد الإلكتروني غير صحيح.', 'role.required' => 'اختر الصلاحية.']);
+        ], ['email.required' => 'اكتب بريد الموظف.', 'email.email' => 'البريد الإلكتروني غير صحيح.', 'role.required' => 'اختر الصلاحية.',
+            'name.required_if' => 'اكتب اسم الموظف.', 'password.min' => 'كلمة المرور 8 أحرف على الأقل.']);
         $email = strtolower(trim($data['email']));
         if (User::whereRaw('lower(email) = ?', [$email])->exists()) {
             return back()->withInput()->withErrors(['email' => 'هذا البريد مستخدم بحساب آخر في المنصة. استخدم بريداً مختلفاً للموظف.']);
         }
         $siteId = (string) $site->siteid;
+        if (($data['method'] ?? 'account') === 'account') {
+            // Manual onboarding: the owner creates the account and hands the password over.
+            $password = $data['password'] ?: MawkebPlatformController::generatePassword();
+            $user = User::create(['name' => strip_tags($data['name']), 'email' => $email, 'password' => Hash::make($password), 'siteid' => $siteId]);
+            $user->forceFill(['mawkeb_role' => $data['role'], 'email_verified_at' => now()])->save();
+            try {
+                \App\Support\StoreProvisioner::linkAdminGroup($user, $site->code);
+            } catch (\Throwable $e) {
+                report($e);
+                \App\Support\StoreProvisioner::deleteUser($user->id);
+                return back()->withInput()->withErrors(['email' => 'تعذّر إنشاء الحساب الآن. حاول مرة أخرى.']);
+            }
+            $this->audit($request, 'team.member_created', 'user', (string) $user->id, ['email' => $email, 'role' => $data['role'], 'siteid' => $siteId]);
+            return redirect()->route('mawkeb.team')->with('credentials', ['name' => $user->name, 'email' => $email, 'password' => $password, 'login' => route('login', ['locale' => 'ar', 'site' => 'default'])])
+                ->with('success', 'تم إنشاء حساب '.$user->name.'.');
+        }
         DB::table('mawkeb_invitations')->where('siteid', $siteId)->whereRaw('lower(email) = ?', [$email])
             ->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
         $token = Str::random(40);
@@ -112,7 +131,16 @@ class MawkebTeamController extends MawkebMerchantController
         $data = $request->validate([
             'role' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(TeamRoles::assignable()))],
             'status' => ['nullable', 'in:active,disabled'],
+            'reset_password' => ['nullable', 'in:1'],
         ]);
+        if (!empty($data['reset_password'])) {
+            $password = MawkebPlatformController::generatePassword();
+            DB::table('users')->where('id', $row->id)->update(['password' => Hash::make($password), 'remember_token' => Str::random(60), 'updated_at' => now()]);
+            DB::table('sessions')->where('user_id', $row->id)->delete();
+            $this->audit($request, 'team.password_reset', 'user', (string) $row->id);
+            return back()->with('credentials', ['name' => $row->name, 'email' => $row->email, 'password' => $password, 'login' => route('login', ['locale' => 'ar', 'site' => 'default'])])
+                ->with('success', 'تم تعيين كلمة مرور جديدة لـ '.$row->name.'.');
+        }
         $changes = [];
         if (!empty($data['role']) && $data['role'] !== $row->mawkeb_role) { $changes['mawkeb_role'] = $data['role']; }
         if (($data['status'] ?? null) === 'disabled' && !$row->mawkeb_disabled_at) { $changes['mawkeb_disabled_at'] = now(); }

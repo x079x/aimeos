@@ -1,11 +1,10 @@
 @extends('layouts.merchant')
 @section('title', 'المتاجر')
 @section('content')
-@include('mawkeb.platform.nav', ['title' => 'المتاجر'])
+@include('mawkeb.platform.nav', ['title' => 'المتاجر', 'subtitle' => 'كل متاجر المنصة. أنشئ متجراً جديداً أو ادخل أي متجر وتحكّم فيه.', 'actions' => '<a class="btn" href="'.route('mawkeb.platform.stores.create').'">+ متجر جديد</a>'])
 <section class="panel">
     <nav class="tabs" aria-label="تصفية">
         <a href="{{ route('mawkeb.platform.stores', array_filter(['q' => $q ?: null])) }}" @if(!$filter) aria-current="true" @endif>الكل</a>
-        <a href="{{ route('mawkeb.platform.stores', array_filter(['q' => $q ?: null, 'filter' => 'unverified'])) }}" @if($filter === 'unverified') aria-current="true" @endif>غير مؤكد</a>
         <a href="{{ route('mawkeb.platform.stores', array_filter(['q' => $q ?: null, 'filter' => 'suspended'])) }}" @if($filter === 'suspended') aria-current="true" @endif>موقوف</a>
     </nav>
     <form class="toolbar" method="get">

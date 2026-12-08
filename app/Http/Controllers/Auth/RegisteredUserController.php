@@ -22,6 +22,9 @@ class RegisteredUserController extends Controller
      */
     public function create(): View
     {
+        if (!config('mawkeb.public_registration')) {
+            return view('auth.register-closed');
+        }
         return view('auth.register');
     }
 
@@ -35,6 +38,8 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        // Onboarding is manual (stores are created from the platform console).
+        abort_unless(config('mawkeb.public_registration'), 403);
         $request->merge(['code' => strtolower(trim((string)$request->input('code')))]);
         $this->check($request);
 

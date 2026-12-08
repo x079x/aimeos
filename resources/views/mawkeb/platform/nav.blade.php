@@ -1,8 +1,5 @@
 <div class="page-head">
-    <div><h1>{{ $title }}</h1><p>إدارة منصة متاجر موكب</p></div>
+    <div><h1>{{ $title }}</h1><p>{{ $subtitle ?? 'إدارة منصة متاجر موكب' }}</p></div>
+    @isset($actions)<div style="display:flex;gap:8px;flex-wrap:wrap">{!! $actions !!}</div>@endisset
 </div>
-<nav class="tabs" aria-label="إدارة المنصة" style="margin:0 0 20px;padding:0;border-bottom:1px solid var(--line)">
-    @foreach(['mawkeb.platform' => 'نظرة عامة', 'mawkeb.platform.stores' => 'المتاجر', 'mawkeb.platform.shipments' => 'الشحنات', 'mawkeb.platform.audit' => 'سجل العمليات'] as $route => $label)
-        <a href="{{ route($route) }}" @if(request()->routeIs($route)) aria-current="true" @endif>{{ $label }}</a>
-    @endforeach
-</nav>
+@if($errors->any() && empty($noErrors))<div class="notice bad" role="alert"><span>{{ $errors->first() }}</span></div>@endif

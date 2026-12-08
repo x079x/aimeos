@@ -72,7 +72,7 @@ class MawkebPlatformController extends Controller
     private function storeQuery()
     {
         return $this->merchantStores()
-            ->leftJoin('users as owner', 'owner.id', '=', DB::raw('(select min(u.id) from users u where u.siteid = site.siteid)'))
+            ->leftJoin('users as owner', 'owner.id', '=', DB::raw('(select u.id from users u where u.siteid = site.siteid and u.mawkeb_role is null order by u.superuser asc, u.id asc limit 1)'))
             ->select('site.id', 'site.siteid', 'site.code', 'site.label', 'site.status', 'site.ctime',
                 'owner.id as owner_id', 'owner.name as owner_name', 'owner.email as owner_email', 'owner.mobile as owner_mobile', 'owner.email_verified_at')
             ->selectSub(DB::table('mshop_product')->selectRaw('count(*)')->whereColumn('mshop_product.siteid', 'site.siteid'), 'products')
@@ -142,5 +142,136 @@ class MawkebPlatformController extends Controller
         $this->guard($request);
         $rows = DB::table('mawkeb_audit_log')->orderByDesc('id')->paginate(50);
         return response()->view('mawkeb.platform.audit', compact('rows') + ['active' => 'platform', 'site' => null])->header('Cache-Control', 'private, no-store');
+    }
+
+    /* ------------------------------------------------------------------ stores: create, manage, delete */
+
+    public function createStore(Request $request)
+    {
+        $this->guard($request);
+        return response()->view('mawkeb.platform.store-create', ['active' => 'platform', 'site' => null])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function storeStore(Request $request)
+    {
+        $this->guard($request);
+        $request->merge(['code' => strtolower(trim((string) $request->input('code'))), 'email' => strtolower(trim((string) $request->input('email')))]);
+        $data = $request->validate([
+            'store_name' => ['required', 'string', 'max:100'],
+            'code' => \App\Support\StoreProvisioner::codeRules(),
+            'name' => ['required', 'string', 'max:80'],
+            'email' => ['required', 'email', 'max:191', 'unique:users,email'],
+            'mobile' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9][0-9 \-]{7,18}$/'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+        ], [
+            'store_name.required' => 'اكتب اسم المتجر.', 'code.required' => 'اكتب رابط المتجر.', 'code.unique' => 'هذا الرابط مستخدم لمتجر آخر.',
+            'code.regex' => 'الرابط بالإنجليزية الصغيرة والأرقام والشرطة فقط، مثل: my-store', 'code.not_in' => 'هذا الرابط محجوز.', 'code.min' => 'الرابط 3 أحرف على الأقل.',
+            'name.required' => 'اكتب اسم التاجر.', 'email.required' => 'اكتب بريد الدخول للتاجر.', 'email.email' => 'البريد غير صحيح.',
+            'email.unique' => 'هذا البريد مستخدم لحساب آخر.', 'mobile.regex' => 'رقم الجوال غير صحيح.', 'password.min' => 'كلمة المرور 8 أحرف على الأقل.',
+        ]);
+        $password = $data['password'] ?: self::generatePassword();
+        try {
+            $made = \App\Support\StoreProvisioner::create($data['store_name'], $data['code'], $data['name'], $data['email'], $password, $data['mobile'] ?? null);
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->withInput()->withErrors(['code' => 'تعذّر إنشاء المتجر الآن ولم يُحفظ شيء. حاول مرة أخرى.']);
+        }
+        $this->audit($request, 'store.create', 'store', (string) $made['site']->id, ['code' => $data['code'], 'owner' => $data['email']]);
+        return redirect()->route('mawkeb.platform.store', ['id' => $made['site']->id])
+            ->with('credentials', ['email' => $data['email'], 'password' => $password, 'login' => route('login', ['locale' => 'ar', 'site' => 'default'])])
+            ->with('success', 'تم إنشاء المتجر وحساب التاجر.');
+    }
+
+    public function manage(Request $request, string $id)
+    {
+        $this->guard($request);
+        $site = $this->merchantStores()->where('id', $id)->first();
+        abort_unless($site, 404);
+        $request->session()->put(\App\Support\CurrentStore::SESSION, (string) $site->siteid);
+        $this->audit($request, 'store.manage', 'store', (string) $site->id, ['code' => $site->code]);
+        return redirect()->route('mawkeb.dashboard');
+    }
+
+    public function manageDefault(Request $request)
+    {
+        $this->guard($request);
+        $site = $this->merchantStores()->where('code', config('mawkeb.default_store'))->first();
+        if (!$site) {
+            return redirect()->route('mawkeb.platform.stores')->withErrors(['store' => 'المتجر الافتراضي غير موجود.']);
+        }
+        return $this->manage($request, (string) $site->id);
+    }
+
+    public function leave(Request $request)
+    {
+        $this->guard($request);
+        $request->session()->forget(\App\Support\CurrentStore::SESSION);
+        return redirect()->route('mawkeb.platform');
+    }
+
+    public function destroy(Request $request, string $id)
+    {
+        $this->guard($request);
+        $site = $this->merchantStores()->where('id', $id)->first();
+        abort_unless($site, 404);
+        $request->validate(['confirm' => ['required', 'in:'.$site->code]], ['confirm.required' => 'اكتب رابط المتجر للتأكيد.', 'confirm.in' => 'الرابط المكتوب لا يطابق رابط المتجر.']);
+        if ($site->code === config('mawkeb.default_store')) {
+            return back()->withErrors(['confirm' => 'لا يمكن حذف المتجر الافتراضي.']);
+        }
+        $fallback = DB::table('mshop_locale_site')->where('code', config('mawkeb.default_store'))->value('siteid');
+        $counts = \App\Support\StoreProvisioner::delete($site, $fallback);
+        if ($request->session()->get(\App\Support\CurrentStore::SESSION) === (string) $site->siteid) {
+            $request->session()->forget(\App\Support\CurrentStore::SESSION);
+        }
+        $this->audit($request, 'store.delete', 'store', (string) $site->id, ['code' => $site->code, 'label' => $site->label] + $counts);
+        return redirect()->route('mawkeb.platform.stores')->with('success', 'تم حذف المتجر «'.$site->label.'» نهائياً.');
+    }
+
+    /* ------------------------------------------------------------------ accounts */
+
+    public function users(Request $request)
+    {
+        $this->guard($request);
+        $q = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $rows = DB::table('users as u')->leftJoin('mshop_locale_site as site', 'site.siteid', '=', 'u.siteid')
+            ->select('u.id', 'u.name', 'u.email', 'u.mobile', 'u.superuser', 'u.mawkeb_role', 'u.mawkeb_disabled_at', 'u.created_at', 'site.label as store', 'site.code as store_code', 'site.id as store_id')
+            ->where(fn ($w) => $w->where('u.superuser', 1)->orWhereNotNull('u.mawkeb_role')->orWhereIn('u.id', DB::table('users')->selectRaw('min(id)')->whereNull('mawkeb_role')->where('superuser', 0)->groupBy('siteid')))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('u.name', 'ilike', "%$q%")->orWhere('u.email', 'ilike', "%$q%")->orWhere('u.mobile', 'ilike', "%$q%")->orWhere('site.label', 'ilike', "%$q%")))
+            ->orderByDesc('u.superuser')->orderBy('site.label')->orderBy('u.id')->paginate(40)->withQueryString();
+        return response()->view('mawkeb.platform.users', compact('rows', 'q') + ['active' => 'platform', 'site' => null])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function userUpdate(Request $request, string $id)
+    {
+        $this->guard($request);
+        $user = DB::table('users')->where('id', (int) $id)->first();
+        abort_unless($user, 404);
+        $data = $request->validate(['action' => ['required', 'in:password,disable,enable'], 'password' => ['nullable', 'string', 'min:8', 'max:100']],
+            ['password.min' => 'كلمة المرور 8 أحرف على الأقل.']);
+        if ($data['action'] !== 'password' && (int) $user->id === (int) $request->user()->id) {
+            return back()->withErrors(['user' => 'لا يمكنك إيقاف حسابك.']);
+        }
+        if ($data['action'] === 'password') {
+            $password = $data['password'] ?: self::generatePassword();
+            DB::table('users')->where('id', $user->id)->update(['password' => \Illuminate\Support\Facades\Hash::make($password), 'remember_token' => \Illuminate\Support\Str::random(60), 'updated_at' => now()]);
+            if ((int) $user->id !== (int) $request->user()->id) { DB::table('sessions')->where('user_id', $user->id)->delete(); }
+            $this->audit($request, 'user.password_reset', 'user', (string) $user->id, ['email' => $user->email]);
+            return back()->with('credentials', ['email' => $user->email, 'password' => $password, 'login' => route('login', ['locale' => 'ar', 'site' => 'default'])])
+                ->with('success', 'تم تعيين كلمة مرور جديدة.');
+        }
+        $off = $data['action'] === 'disable';
+        DB::table('users')->where('id', $user->id)->update(['mawkeb_disabled_at' => $off ? now() : null, 'updated_at' => now()]);
+        if ($off) { DB::table('sessions')->where('user_id', $user->id)->delete(); }
+        $this->audit($request, $off ? 'user.disable' : 'user.enable', 'user', (string) $user->id, ['email' => $user->email]);
+        return back()->with('success', $off ? 'تم إيقاف الحساب.' : 'تم تفعيل الحساب.');
+    }
+
+    public static function generatePassword(): string
+    {
+        // Readable: no 0/O/1/l/I. 12 characters from a CSPRNG.
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        $out = '';
+        for ($i = 0; $i < 12; $i++) { $out .= $alphabet[random_int(0, strlen($alphabet) - 1)]; }
+        return $out;
     }
 }

@@ -1,5 +1,6 @@
 @php
-    $register = route('register', ['locale' => 'ar', 'site' => 'default']);
+    $register = config('mawkeb.public_registration') ? route('register', ['locale' => 'ar', 'site' => 'default'])
+        : (config('mawkeb.contact_whatsapp') ? 'https://wa.me/'.config('mawkeb.contact_whatsapp').'?text='.rawurlencode('مرحباً، أريد فتح متجر على متاجر موكب') : route('register', ['locale' => 'ar', 'site' => 'default']));
     $login = route('login', ['locale' => 'ar', 'site' => 'default']);
     $demo = route('aimeos_home', ['locale' => 'ar', 'site' => 'default']);
 @endphp
@@ -121,7 +122,7 @@ footer a{color:#e9e4dd}
                 <a class="btn" href="{{ route('mawkeb.dashboard') }}">لوحة التحكم</a>
             @else
                 <a class="btn ghost" href="{{ $login }}">تسجيل الدخول</a>
-                <a class="btn" href="{{ $register }}">أنشئ متجرك</a>
+                <a class="btn" href="{{ $register }}">اطلب متجرك</a>
             @endauth
         </div>
     </div>
@@ -134,7 +135,7 @@ footer a{color:#e9e4dd}
             <h1>من منشور على إنستغرام إلى طلب جاهز للتوصيل.</h1>
             <p>متجر إلكتروني باسمك ورابطك، يستقبل طلبات الدفع عند الاستلام من الضفة والقدس والداخل. وموكب يوصّل ويحصّل عنك.</p>
             <div class="cta">
-                <a class="btn" href="{{ $register }}">أنشئ متجرك مجاناً</a>
+                <a class="btn" href="{{ $register }}">اطلب متجرك مجاناً</a>
                 <a class="btn ghost" href="{{ $demo }}">شاهد متجراً تجريبياً</a>
             </div>
             <small>لا اشتراك شهري ولا بطاقة بنكية. يكفي حساب عند موكب.</small>
@@ -199,7 +200,7 @@ footer a{color:#e9e4dd}
         <div class="price-card">
             <div class="big">0 <small>₪ شهرياً</small></div>
             <p style="color:var(--ink2);margin:14px 0 22px">تدفع فقط رسوم التوصيل المتفق عليها مع موكب، كالمعتاد.</p>
-            <a class="btn" style="width:100%" href="{{ $register }}">أنشئ متجرك الآن</a>
+            <a class="btn" style="width:100%" href="{{ $register }}">اطلب متجرك الآن</a>
         </div>
     </div>
 </section>
@@ -219,7 +220,7 @@ footer a{color:#e9e4dd}
     <div class="wrap">
         <h2>متجرك جاهز خلال دقائق</h2>
         <p>سجّل الآن وابدأ باستقبال الطلبات اليوم.</p>
-        <a class="btn light" href="{{ $register }}">أنشئ متجرك مجاناً</a>
+        <a class="btn light" href="{{ $register }}">اطلب متجرك مجاناً</a>
     </div>
 </section>
 </main>

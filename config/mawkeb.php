@@ -22,6 +22,19 @@ return [
         && env('RAILWAY_ENVIRONMENT_NAME') === 'staging',
 
     /*
+    | Onboarding is manual: the MAWKEB team creates stores and accounts from the platform
+    | console and hands passwords to merchants. Public self-registration stays closed unless
+    | this is set explicitly.
+    */
+    'public_registration' => filter_var(env('MAWKEB_PUBLIC_REGISTRATION', false), FILTER_VALIDATE_BOOLEAN),
+
+    /* Store opened by default for platform admins and kept when cleaning up test stores. */
+    'default_store' => env('MAWKEB_DEFAULT_STORE', 'sadeem'),
+
+    /* WhatsApp number (international format, digits only) for "request a store" buttons. */
+    'contact_whatsapp' => preg_replace('/\D+/', '', (string) env('MAWKEB_CONTACT_WHATSAPP', '')),
+
+    /*
     | Shipment integration. "none" until official carrier documentation and
     | credentials are provided; "mock" is for isolated tests only.
     */

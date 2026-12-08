@@ -94,6 +94,13 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   log out other sessions.
 - Verified locally: invite → accept on mobile → staff sees only allowed pages, link reuse fails,
   suspended staff is logged out, wrong current password rejected, member removal.
+- Manual onboarding (owner decision, no e-mails): public registration closed; platform console
+  creates a store + owner account (password typed or generated, shown once with copy/WhatsApp
+  hand-off); owners add staff with a password (or an invite link); admins/owners reset passwords.
+- Platform console is its own area (sidebar: overview, stores, accounts, shipments, audit).
+  Admins enter any store with "manage store" (mode bar + "back to platform"); default store
+  `sadeem` is one click away. Stores can be deleted permanently (type the store code; default
+  store protected; audit logged). Verified locally end to end.
 - Demo store `sadeem` (fictional fashion brand "سديم", 17 products, 6 categories) is seeded
   through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
   hosts to be allowed in the agent's network settings.
@@ -112,9 +119,8 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 - Platform admin lacks suspend/activate, audit log and shipment monitoring.
 
 ## External blockers
-1. SMTP credentials for real verification and order emails.
-2. MAWKEB/LogesTechs API documentation + sandbox credentials (INTEGRATION.md).
-3. Approved commercial delivery prices per region (test stores use synthetic fees).
+1. MAWKEB/LogesTechs API documentation + sandbox credentials (INTEGRATION.md).
+2. Approved commercial delivery prices per region (test stores use synthetic fees).
 
 ## Next priorities
 1. Marketing pixels per store (Meta Pixel/CAPI, GA4, TikTok) with Purchase fired once.

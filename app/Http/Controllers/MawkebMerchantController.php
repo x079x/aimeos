@@ -11,7 +11,7 @@ class MawkebMerchantController extends Controller
     {
         $user = $request->user();
         abort_unless($user && $user->hasVerifiedEmail(), 403);
-        $site = DB::table('mshop_locale_site')->where('siteid', (string) $user->siteid)->where('status', 1)->first();
+        $site = DB::table('mshop_locale_site')->where('siteid', (string) \App\Support\CurrentStore::siteId($user))->where('status', 1)->first();
         abort_unless($site, 403);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
