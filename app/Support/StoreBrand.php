@@ -13,7 +13,24 @@ final class StoreBrand
     public const FONTS = [
         'Tajawal' => 'تجوّل (عصري)', 'Cairo' => 'القاهرة (واضح)', 'Almarai' => 'المراعي (ناعم)',
         'IBM Plex Sans Arabic' => 'IBM بلكس (رسمي)', 'Noto Kufi Arabic' => 'نوتو كوفي (هندسي)', 'Readex Pro' => 'ريدكس (حديث)',
+        'El Messiri' => 'المسيري (فاخر)', 'Reem Kufi' => 'ريم كوفي (أنيق)', 'Noto Naskh Arabic' => 'نسخ (كلاسيكي)', 'Amiri' => 'أميري (تراثي)',
     ];
+
+    /**
+     * Weights each Google font actually ships. Google Fonts rejects the whole stylesheet
+     * request when one requested weight is missing, so every font gets its own list.
+     */
+    public const FONT_WEIGHTS = [
+        'Tajawal' => '400;500;700;800', 'Cairo' => '400;500;700;800', 'Almarai' => '400;700;800',
+        'IBM Plex Sans Arabic' => '400;500;700', 'Noto Kufi Arabic' => '400;500;700;800', 'Readex Pro' => '400;500;700',
+        'El Messiri' => '400;500;700', 'Reem Kufi' => '400;500;700', 'Noto Naskh Arabic' => '400;500;700', 'Amiri' => '400;700',
+    ];
+
+    public static function fontUrl(string $font): string
+    {
+        $font = isset(self::FONTS[$font]) ? $font : 'Tajawal';
+        return 'https://fonts.googleapis.com/css2?family='.str_replace(' ', '+', $font).':wght@'.self::FONT_WEIGHTS[$font].'&display=swap';
+    }
     public const BUTTONS = ['rounded' => 'مستديرة قليلاً', 'pill' => 'دائرية بالكامل', 'square' => 'حادة'];
     public const CARDS = ['clean' => 'بسيطة', 'framed' => 'بإطار', 'shadow' => 'بظل'];
 

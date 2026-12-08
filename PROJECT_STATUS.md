@@ -64,6 +64,14 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   reviews page, 14-day orders chart.
 - Staging run: bag, 2-piece offer 160 + 20 delivery = 180 from the product page.
 
+## Batch 5 (in progress)
+- Fix: store fonts Almarai, IBM Plex Sans Arabic and Readex Pro never loaded (Google Fonts
+  rejects a request with a weight the family lacks). `StoreBrand::FONT_WEIGHTS` + `fontUrl()`.
+- New fonts: El Messiri, Reem Kufi, Noto Naskh Arabic, Amiri.
+- Demo store `sadeem` (fictional fashion brand "سديم", 17 products, 6 categories) is seeded
+  through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
+  hosts to be allowed in the agent's network settings.
+
 ## Known risks / bugs
 - Sessions were file-based and lost on every deploy; database sessions migration added —
   staging switched to `SESSION_DRIVER=database` in the same batch.
