@@ -1,89 +1,66 @@
 <x-guest-layout>
-    <h1 class="text-2xl font-bold mb-2">أنشئ متجرك مجاناً</h1>
-    <p class="text-gray-600 mb-4">اختر رابط متجرك وأدخل بيانات حسابك.</p>
-    <!-- Validation Errors -->
-    <x-auth-validation-errors class="mb-4" :errors="$errors" />
-
-    <form method="POST" action="{{ airoute('register') }}">
+    <x-slot name="title">أنشئ متجرك | متاجر موكب</x-slot>
+    <h1>أنشئ متجرك مجاناً</h1>
+    <p>دقيقتان وتصير جاهزاً لاستقبال الطلبات.</p>
+    <x-auth-validation-errors :errors="$errors" />
+    <form method="POST" action="{{ airoute('register') }}" id="register-form">
         @csrf
-
+        <div>
+            <label for="name">اسمك</label>
+            <input id="name" type="text" name="name" value="{{ old('name') }}" autocomplete="name" maxlength="100" required>
+            <x-input-error :messages="$errors->get('name')" />
+        </div>
         @if(config('app.shop_multishop') && config('app.shop_registration'))
-            <div class="mt-4">
-                <x-label for="name" :value="'اسم صاحب المتجر'" />
-                <x-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" autocomplete="name" maxlength="100" required />
-                <x-input-error :messages="$errors->get('name')" class="mt-2" />
+            <div>
+                <label for="store_name">اسم المتجر</label>
+                <input id="store_name" type="text" name="store_name" value="{{ old('store_name') }}" maxlength="100" placeholder="كما سيظهر لزبائنك" required>
+                <x-input-error :messages="$errors->get('store_name')" />
             </div>
-            <div class="mt-4">
-                <x-label for="store_name" :value="'اسم المتجر (يظهر للزبائن)'" />
-                <x-input id="store_name" class="block mt-1 w-full" type="text" name="store_name" :value="old('store_name')" maxlength="100" required />
-                <x-input-error :messages="$errors->get('store_name')" class="mt-2" />
-            </div>
-            <!-- Code -->
-            <div class="mt-4">
-                <x-label for="code" :value="'رابط المتجر (بالإنجليزية)'" />
-                <x-input id="code" class="block mt-1 w-full" type="text" name="code" dir="ltr" placeholder="my-store" :value="old('code')" autocomplete="off" minlength="3" maxlength="50" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required />
-                <p class="text-sm text-gray-500 mt-2" dir="ltr">{{ url('/ar') }}/<span id="store-preview">my-store</span></p>
-                <p class="text-sm text-gray-500">أحرف إنجليزية صغيرة وأرقام وشرطات، من 3 إلى 50 حرفاً.</p>
-                <x-input-error :messages="$errors->get('code')" class="mt-2" />
-            </div>
-        @else
-            <!-- Name -->
-            <div class="mt-4">
-                <x-label for="name" :value="'الاسم'" />
-                <x-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" autocomplete="name" required autofocus />
-                <x-input-error :messages="$errors->get('name')" class="mt-2" />
+            <div>
+                <label for="code">رابط المتجر</label>
+                <input id="code" type="text" name="code" dir="ltr" value="{{ old('code') }}" autocomplete="off" minlength="3" maxlength="50" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="my-store" required>
+                <div class="url-preview">{{ url('/ar') }}/<b id="store-preview">my-store</b></div>
+                <p class="text-sm text-gray-500" style="margin:6px 0 0">أحرف إنجليزية صغيرة وأرقام وشرطة (-). لا يمكن تغييره لاحقاً.</p>
+                <x-input-error :messages="$errors->get('code')" />
             </div>
         @endif
-
-        <!-- Email Address -->
-        <div class="mt-4">
-            <x-label for="email" :value="'البريد الإلكتروني'" />
-            <x-input id="email" class="block mt-1 w-full" type="email" name="email" dir="ltr" :value="old('email')" autocomplete="email" required />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
+        <div>
+            <label for="email">البريد الإلكتروني</label>
+            <input id="email" type="email" name="email" dir="ltr" value="{{ old('email') }}" autocomplete="email" required>
+            <x-input-error :messages="$errors->get('email')" />
         </div>
-
         @if(config('app.shop_multishop') && config('app.shop_registration'))
-        <!-- Phone -->
-        <div class="mt-4">
-            <x-label for="mobile" :value="'رقم الهاتف (واتساب)'" />
-            <x-input id="mobile" class="block mt-1 w-full" type="tel" name="mobile" dir="ltr" inputmode="tel" :value="old('mobile')" autocomplete="tel" placeholder="05XXXXXXXX" maxlength="20" required />
-            <p class="text-sm text-gray-500 mt-1">نتواصل معك عليه بخصوص الشحن والتحصيل.</p>
-            <x-input-error :messages="$errors->get('mobile')" class="mt-2" />
-        </div>
+            <div>
+                <label for="mobile">رقم الهاتف (واتساب)</label>
+                <input id="mobile" type="tel" name="mobile" dir="ltr" inputmode="tel" value="{{ old('mobile') }}" autocomplete="tel" placeholder="05XXXXXXXX" maxlength="20" required>
+                <x-input-error :messages="$errors->get('mobile')" />
+            </div>
         @endif
-
-        <!-- Password -->
-        <div class="mt-4">
-            <x-label for="password" :value="'كلمة المرور'" />
-            <x-input id="password" class="block mt-1 w-full"
-                type="password"
-                name="password"
-                autocomplete="new-password"
-                required />
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
+        <div>
+            <label for="password">كلمة المرور</label>
+            <input id="password" type="password" name="password" autocomplete="new-password" required>
+            <p class="text-sm text-gray-500" style="margin:6px 0 0">8 أحرف على الأقل، فيها حروف كبيرة وصغيرة.</p>
+            <x-input-error :messages="$errors->get('password')" />
         </div>
-
-        <!-- Confirm Password -->
-        <div class="mt-4">
-            <x-label for="password_confirmation" :value="'تأكيد كلمة المرور'" />
-
-            <x-input id="password_confirmation" class="block mt-1 w-full"
-                type="password"
-                name="password_confirmation"
-                autocomplete="new-password"
-                required />
-            <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
+        <div>
+            <label for="password_confirmation">تأكيد كلمة المرور</label>
+            <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" required>
         </div>
-
-        <div class="flex items-center justify-end mt-4">
-            <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ airoute('login') }}">
-                {{ 'لديك حساب بالفعل؟' }}
-            </a>
-
-            <x-primary-button class="ml-4">
-                {{ 'إنشاء المتجر' }}
-            </x-primary-button>
-        </div>
+        <button type="submit" id="register-submit">إنشاء المتجر</button>
     </form>
-<script>const code=document.getElementById('code');if(code){const preview=document.getElementById('store-preview');const update=()=>{code.value=code.value.toLowerCase();preview.textContent=code.value||'my-store'};code.addEventListener('input',update);update()}</script>
+    <p class="switch-link">عندك متجر؟ <a href="{{ airoute('login') }}">سجّل الدخول</a></p>
+    <script>
+    (function () {
+        var code = document.getElementById('code'), preview = document.getElementById('store-preview'), store = document.getElementById('store_name');
+        if (code) {
+            var touched = !!code.value;
+            var update = function () { code.value = code.value.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/--+/g, '-'); preview.textContent = code.value || 'my-store'; };
+            code.addEventListener('input', function () { touched = true; update(); });
+            update();
+        }
+        document.getElementById('register-form').addEventListener('submit', function () {
+            var b = document.getElementById('register-submit'); b.disabled = true; b.textContent = 'جاري إنشاء متجرك…';
+        });
+    })();
+    </script>
 </x-guest-layout>
