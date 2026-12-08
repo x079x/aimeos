@@ -68,11 +68,11 @@
                             @php($full = $unit * $qty)
                             <label class="offer">
                                 <input type="radio" name="offer" value="{{ $qty }}" data-qty="{{ $qty }}" data-total="{{ $total * ($qty === 1 ? 1 : 1) }}" @checked($oldQty === $qty || ($qty === 1 && !isset($offers[$oldQty])))>
-                                <span>
+                                <span class="offer-body">
                                     <span><b>{{ $qty === 1 ? 'قطعة واحدة' : ($qty === 2 ? 'قطعتين' : $qty.' قطع') }}</b>@if($qty > 1 && $full > $total)<small>وفّر {{ $money($full - $total) }} ₪</small>@endif</span>
                                     <span class="p num">{{ $money($total) }} ₪@if($qty > 1 && $full > $total)<s>{{ $money($full) }} ₪</s>@endif</span>
                                 </span>
-                                @if($qty > 1 && $loop->index === 1)<span class="ribbon">الأكثر طلباً</span>@endif
+                                @if($qty > 1 && $loop->index === 1)<em class="ribbon">الأكثر طلباً</em>@endif
                             </label>
                         @endforeach
                     </div>
