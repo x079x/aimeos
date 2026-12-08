@@ -45,7 +45,18 @@ final class MerchantMetrics
         $recent = $all()->orderByDesc('id')->limit(5)
             ->get(['id', 'invoiceno', 'ctime', 'price', 'costs', 'currencyid', 'statusdelivery', 'statuspayment']);
 
+        $from = $now->copy()->subDays(13)->startOfDay();
+        $byDay = $orders()->where('ctime', '>=', $from->format('Y-m-d H:i:s'))
+            ->selectRaw("to_char(ctime, 'YYYY-MM-DD') as d, count(*) as n, coalesce(sum(price),0) + coalesce(sum(costs),0) as v")
+            ->groupBy('d')->get()->keyBy('d');
+        $daily = [];
+        for ($day = $from->copy(); $day->lte($now); $day->addDay()) {
+            $key = $day->format('Y-m-d');
+            $daily[] = ['date' => $key, 'label' => $day->format('d/m'), 'orders' => (int) ($byDay[$key]->n ?? 0), 'value' => (float) ($byDay[$key]->v ?? 0)];
+        }
+
         return [
+            'daily' => $daily,
             'products' => (clone $products)->count(),
             'active' => (clone $products)->where('status', 1)->count(),
             'orders' => (int) $byStatus->sum(),

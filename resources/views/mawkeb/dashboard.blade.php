@@ -104,6 +104,20 @@
         <div class="figure"><div class="label">قيمة الطلبات</div><div class="value num">{{ number_format((float) $c['sales'], 2) }} <small>₪</small></div><div class="hint">بدون المرفوض والمرتجع. المسلَّم منها {{ number_format((float) $c['delivered_value'], 2) }} ₪</div></div>
     </div>
 
+    @php($maxDay = max(1, max(array_column($c['daily'], 'orders'))))
+    <section class="panel" aria-labelledby="chart-title" style="margin-bottom:18px">
+        <div class="panel-head"><h2 id="chart-title">الطلبات في آخر 14 يوماً</h2><span class="muted num">{{ array_sum(array_column($c['daily'], 'orders')) }} طلب، {{ number_format(array_sum(array_column($c['daily'], 'value')), 2) }} ₪</span></div>
+        <div class="chart" role="img" aria-label="عدد الطلبات يومياً خلال آخر 14 يوماً">
+            @foreach($c['daily'] as $d)
+                <div class="bar" title="{{ $d['label'] }}: {{ $d['orders'] }} طلب، {{ number_format($d['value'], 2) }} ₪">
+                    <span class="n num">{{ $d['orders'] ?: '' }}</span>
+                    <i style="height:{{ max(3, round($d['orders'] / $maxDay * 100)) }}%" class="{{ $d['orders'] ? '' : 'zero' }}"></i>
+                    <small class="num">{{ $d['label'] }}</small>
+                </div>
+            @endforeach
+        </div>
+    </section>
+
     <div class="grid-2">
         <section class="panel" aria-labelledby="recent-title">
             <div class="panel-head"><h2 id="recent-title">أحدث الطلبات</h2></div>

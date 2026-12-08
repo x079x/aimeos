@@ -302,3 +302,12 @@ input[type=file]::file-selector-button{font:700 14px Tajawal,sans-serif;border:1
 .cat-row{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)}
 .cat-row:last-child{border-bottom:0}
 @media (max-width:860px){.cat-row{grid-template-columns:1fr auto}}
+
+/* Dashboard chart */
+.chart{display:grid;grid-template-columns:repeat(14,1fr);gap:6px;height:180px;align-items:end;direction:ltr}
+.chart .bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
+.chart .bar i{display:block;width:100%;max-width:34px;background:var(--orange);border-radius:6px 6px 2px 2px}
+.chart .bar i.zero{background:var(--line-2)}
+.chart .bar .n{font-size:12px;font-weight:800;color:var(--ink-2);min-height:16px}
+.chart .bar small{font-size:11px;color:var(--ink-3);white-space:nowrap}
+@media (max-width:860px){.chart{gap:3px;height:150px}.chart .bar small{font-size:9px;writing-mode:vertical-rl;transform:rotate(180deg)}}
