@@ -1,3 +1,168 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>لوحة التاجر | متاجر موكب</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap"><style>
-*{box-sizing:border-box}body{margin:0;font-family:Tajawal,Arial,sans-serif;background:#f6f7f9;color:#252525}a{text-decoration:none;color:inherit}.shell{display:grid;grid-template-columns:245px 1fr;min-height:100vh}aside{background:#252525;color:#eee;padding:24px 18px}.brand{font-size:25px;font-weight:800;color:#ff914d;margin:0 0 35px}.nav a,.nav span{display:block;padding:13px 15px;border-radius:9px;margin:5px 0}.nav a:hover,.active{background:#45403d;color:white}.nav small{display:block;color:#aaa;padding:12px 15px}.main{min-width:0}header{background:white;padding:18px 32px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e9ebef}.content{padding:32px;max-width:1250px;margin:auto}.btn{display:inline-block;background:#e97527;color:white;padding:12px 18px;border:0;border-radius:9px;font-family:inherit;font-weight:700;cursor:pointer}.secondary{background:white;color:#333;border:1px solid #ddd}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{background:white;border:1px solid #e7e9ee;border-radius:14px;padding:22px}.card h3{margin:0 0 12px}.card p{color:#6b7280;line-height:1.7}.value{font-size:34px;font-weight:800}.intro{margin-bottom:24px}.intro h1{margin:0 0 10px;font-size:30px}.sub{color:#6b7280}.notice{border:1px solid #f0d0a3;background:#fff8ee;padding:16px;border-radius:12px;margin-bottom:20px}.store{margin:22px 0;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap}.steps{display:grid;gap:12px;margin-top:20px}.step{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #eee;padding:12px 0}.step:last-child{border:0}.step p{margin:4px 0}.muted{color:#8a8a8a}.ltr{direction:ltr;display:inline-block}@media(max-width:850px){.shell{grid-template-columns:1fr}aside{padding:15px}.brand{margin:0 0 10px}.nav{display:flex;overflow:auto;white-space:nowrap}.nav small{display:none}.content{padding:20px}.grid{grid-template-columns:1fr}header{padding:15px}.step{align-items:flex-start;flex-direction:column}}
-</style></head><body><div class="shell"><aside><div class="brand">متاجر موكب</div><nav class="nav"><small>إدارة المتجر</small><a class="active" href="{{ route('mawkeb.dashboard') }}">الرئيسية</a>@if($verified && $hasSite)<a href="{{ route('mawkeb.products') }}">المنتجات</a><a href="{{ route('mawkeb.orders') }}">الطلبات</a><a href="{{ route('mawkeb.settings') }}">إعدادات المتجر</a><a href="{{ url('/admin/'.rawurlencode($storeCode).'/jqadm/search/catalog') }}">التصنيفات</a><a href="{{ $adminUrl }}">الإدارة المتقدمة</a>@if($user->superuser)<a href="{{ route('mawkeb.platform') }}">إدارة موكب</a>@endif @endif<a href="{{ $storeUrl }}">عرض المتجر</a><span class="muted">ربط الشحن · قريباً</span></nav></aside><div class="main"><header><b>{{ $siteLabel }}</b><form action="{{ $logoutUrl }}" method="post">@csrf<button class="btn secondary" type="submit">تسجيل الخروج</button></form></header><main class="content"><div class="intro"><h1>أهلاً، {{ $user->name }}</h1><div class="sub">إدارة متجرك الإلكتروني من مكان واحد.</div></div>@if(!$hasSite)<div class="notice">لم يتم العثور على متجر مرتبط بهذا الحساب. تواصل مع إدارة المنصة.</div>@elseif(!$verified)<div class="notice"><b>يلزم تأكيد البريد الإلكتروني</b><p>حمايةً لحسابك، تتطلب إدارة المنتجات والطلبات تأكيد بريدك الإلكتروني. خدمة إرسال البريد الفعلي لم تجهز بعد في النسخة التجريبية.</p></div>@endif<div class="grid"><div class="card"><h3>طلبات اليوم</h3><div class="value">{{ $counts['today'] ?? '—' }}</div><p>آخر ٧ أيام: {{ $counts['week'] ?? '—' }} · هذا الشهر: {{ $counts['month'] ?? '—' }}</p></div><div class="card"><h3>بحاجة لمتابعة</h3><div class="value">{{ isset($counts['orders']) ? $counts['new'] + $counts['pending'] : '—' }}</div><p>جديدة: {{ $counts['new'] ?? '—' }} · قيد الانتظار: {{ $counts['pending'] ?? '—' }} · قيد التجهيز: {{ $counts['progress'] ?? '—' }}</p></div><div class="card"><h3>قيمة المبيعات</h3><div class="value">{{ $counts['sales'] ?? '—' }} <small>₪</small></div><p>كل الطلبات الفعلية عدا المرفوضة والمرتجعة والمفقودة · المسلّمة: {{ $counts['delivered_value'] ?? '—' }} ₪</p></div><div class="card"><h3>حالة التوصيل</h3><p>تم الإرسال: {{ $counts['dispatched'] ?? '—' }} · تم التسليم: {{ $counts['delivered'] ?? '—' }}<br>مرفوض: {{ $counts['refused'] ?? '—' }} · مرتجع: {{ $counts['returned'] ?? '—' }}</p></div><div class="card"><h3>المنتجات</h3><div class="value">{{ $counts['products'] ?? '—' }}</div><p>{{ $counts['active'] ?? '—' }} منشور · إجمالي الطلبات: {{ $counts['orders'] ?? '—' }}</p></div><div class="card"><h3>مخزون منخفض</h3>@if(!empty($counts['low_stock']) && count($counts['low_stock']))@foreach($counts['low_stock'] as $low)<p><a href="{{ route('mawkeb.products.edit',['id'=>$low->id]) }}">{{ $low->label }}</a> · {{ (int)$low->stocklevel }} قطعة</p>@endforeach @else<p>لا توجد منتجات منشورة بمخزون {{ \App\Support\MerchantMetrics::LOW_STOCK_THRESHOLD }} قطع أو أقل.</p>@endif</div></div>@if(!empty($counts['recent']) && count($counts['recent']))<section class="card store"><h3>أحدث الطلبات</h3>@foreach($counts['recent'] as $recent)<div class="step"><div><b><a href="{{ route('mawkeb.orders.show',['id'=>$recent->id]) }}">#{{ $recent->id }}</a></b><p class="muted">{{ $recent->ctime }}</p></div><span>{{ number_format((float)$recent->price + (float)$recent->costs,2) }} ₪ · {{ \App\Support\OrderStatus::deliveryLabel((int)$recent->statusdelivery,(int)$recent->statuspayment) }}</span></div>@endforeach<div class="actions"><a class="btn secondary" href="{{ route('mawkeb.orders') }}">كل الطلبات</a></div></section>@endif<section class="card store"><h3>رابط متجرك الإلكتروني</h3><p class="ltr">{{ $storeUrl }}</p><div class="actions"><a class="btn" href="{{ $storeUrl }}" target="_blank" rel="noopener">زيارة المتجر</a><button type="button" class="btn secondary" id="copy-store" data-url="{{ $storeUrl }}">نسخ رابط المتجر</button>@if($verified && $hasSite)<a class="btn secondary" href="{{ $adminUrl }}">فتح لوحة الإدارة</a>@endif</div></section><section class="card"><h3>ابدأ بتجهيز متجرك</h3><div class="steps"><div class="step"><div><b>١. تأكيد حسابك</b><p>تأكيد البريد الإلكتروني لتفعيل صلاحيات الإدارة.</p></div>@if($verified)<span>مكتمل</span>@else<a class="btn secondary" href="{{ $verifyUrl }}">صفحة التأكيد</a>@endif</div><div class="step"><div><b>٢. إضافة المنتجات وإدارة الطلبات</b><p>أضف المنتجات وأسعارها مباشرة من لوحة موكب وتابع طلباتك.</p></div>@if($verified && $hasSite)<a class="btn secondary" href="{{ route('mawkeb.products.create') }}">إضافة منتج</a>@else<span class="muted">بعد التأكيد</span>@endif</div><div class="step"><div><b>٣. إعداد الدفع والشحن</b><p>حدّد مناطق التوصيل وأسعارها وفعّل الدفع عند الاستلام.</p></div>@if($verified && $hasSite)<a class="btn secondary" href="{{ route('mawkeb.settings') }}">إعداد الدفع والتوصيل</a>@endif</div></div></section></main></div></div><script>document.getElementById('copy-store')?.addEventListener('click',async function(){try{await navigator.clipboard.writeText(this.dataset.url);this.textContent='تم النسخ'}catch(e){window.prompt('انسخ رابط المتجر',this.dataset.url)}})</script></body></html>
+@extends('layouts.merchant')
+@section('title', 'الرئيسية')
+@section('content')
+@php
+    $c = $counts;
+    $steps = [
+        ['verified', 'تأكيد حسابك', 'لحماية متجرك وطلبات زبائنك.', $verifyUrl, 'تأكيد الحساب'],
+        ['delivery', 'تفعيل الدفع عند الاستلام ومناطق التوصيل', 'حدّد المناطق التي تخدمها ورسوم كل منطقة.', route('mawkeb.settings'), 'إعداد التوصيل'],
+        ['product', 'إضافة أول منتج', 'اسم وسعر وصورة وكمية، وهذا يكفي للبدء.', route('mawkeb.products.create'), 'إضافة منتج'],
+        ['published', 'نشر منتج في المتجر', 'المنتج الجديد يُحفظ مسودة حتى تنشره.', route('mawkeb.products'), 'المنتجات'],
+        ['order', 'استقبال أول طلب', 'شارك رابط متجرك في صفحاتك وإعلاناتك.', $storeUrl, 'عرض المتجر'],
+    ];
+    $doneSteps = collect($steps)->filter(fn ($s) => $s[0] === 'delivery' ? ($setup['delivery'] && $setup['cod']) : $setup[$s[0]])->count();
+    $stops = [
+        ['new', 'طلب جديد', $c['new'] ?? null],
+        ['1', 'قيد الانتظار', $c['pending'] ?? null],
+        ['2', 'قيد التجهيز', $c['progress'] ?? null],
+        ['3', 'تم الإرسال', $c['dispatched'] ?? null],
+        ['4', 'تم التسليم', $c['delivered'] ?? null],
+    ];
+    $badge = fn ($d, $p) => \App\Support\OrderStatus::isNew($d, $p) ? 'new' : ([1 => 'pending', 2 => 'progress', 3 => 'dispatched', 4 => 'delivered'][$d] ?? 'bad');
+@endphp
+
+<div class="page-head">
+    <div>
+        <h1>أهلاً، {{ $user->name }}</h1>
+        <p>{{ $siteLabel }}</p>
+    </div>
+    @if($verified && $hasSite)
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a>
+            <a class="btn ghost" href="{{ route('mawkeb.orders') }}">كل الطلبات</a>
+        </div>
+    @endif
+</div>
+
+@if(request('verified'))
+    <div class="notice ok" role="status"><span><b>تم تأكيد حسابك.</b>صار بإمكانك إدارة منتجاتك وطلباتك.</span></div>
+@endif
+
+@if(!$hasSite)
+    <div class="notice bad"><span><b>لا يوجد متجر مرتبط بهذا الحساب.</b>تواصل مع فريق موكب لربط حسابك بمتجر.</span></div>
+@elseif(!$verified)
+    <div class="notice warn">
+        <span><b>خطوة واحدة قبل البدء: تأكيد الحساب</b>إدارة المنتجات والطلبات تفتح بعد تأكيد بريدك الإلكتروني.</span>
+        <a class="btn small" href="{{ $verifyUrl }}">تأكيد الحساب</a>
+    </div>
+@endif
+
+@if($hasSite && $doneSteps < count($steps))
+    <section class="panel" aria-labelledby="setup-title">
+        <div class="panel-head">
+            <div>
+                <h2 id="setup-title">تجهيز متجرك</h2>
+                <p class="sub" style="margin:0">{{ $doneSteps }} من {{ count($steps) }} خطوات مكتملة</p>
+            </div>
+        </div>
+        <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="{{ count($steps) }}" aria-valuenow="{{ $doneSteps }}"><i style="width:{{ round($doneSteps / count($steps) * 100) }}%"></i></div>
+        <ol class="checklist">
+            @foreach($steps as [$key, $title, $text, $href, $cta])
+                @php($isDone = $key === 'delivery' ? ($setup['delivery'] && $setup['cod']) : $setup[$key])
+                <li class="{{ $isDone ? 'done' : '' }}">
+                    <span class="check">@if($isDone)@include('mawkeb.partials.icon', ['name' => 'check'])@endif</span>
+                    <span class="txt"><b>{{ $title }}</b><span>{{ $text }}</span></span>
+                    @if(!$isDone && ($verified || $key === 'verified'))
+                        <a class="btn small ghost" href="{{ $href }}" @if($key === 'order') target="_blank" rel="noopener" @endif>{{ $cta }}</a>
+                    @endif
+                </li>
+            @endforeach
+        </ol>
+    </section>
+@endif
+
+@if($verified && $hasSite)
+    <section class="panel" aria-labelledby="route-title" style="margin-top:18px">
+        <div class="panel-head">
+            <h2 id="route-title">مسار الطلبات</h2>
+            <a class="link" href="{{ route('mawkeb.orders') }}">إدارة الطلبات</a>
+        </div>
+        <div class="route" style="--stops:5">
+            @foreach($stops as $i => [$filter, $label, $value])
+                <a class="stop {{ $value && $i < 2 ? 'hot' : '' }}" href="{{ route('mawkeb.orders', ['delivery' => $filter]) }}">
+                    <span class="dot">{{ $i + 1 }}</span>
+                    <span class="count num">{{ $value ?? 0 }}</span>
+                    <span class="name">{{ $label }}</span>
+                </a>
+            @endforeach
+        </div>
+        <div class="route-foot">
+            <span>مرفوض <b class="num">{{ $c['refused'] ?? 0 }}</b></span>
+            <span>مرتجع <b class="num">{{ $c['returned'] ?? 0 }}</b></span>
+            <span>كل الطلبات <b class="num">{{ $c['orders'] ?? 0 }}</b></span>
+        </div>
+    </section>
+
+    <div class="figures" style="margin-top:18px">
+        <div class="figure"><div class="label">طلبات اليوم</div><div class="value num">{{ $c['today'] }}</div></div>
+        <div class="figure"><div class="label">آخر ٧ أيام</div><div class="value num">{{ $c['week'] }}</div></div>
+        <div class="figure"><div class="label">هذا الشهر</div><div class="value num">{{ $c['month'] }}</div></div>
+        <div class="figure"><div class="label">قيمة الطلبات</div><div class="value num">{{ number_format((float) $c['sales'], 2) }} <small>₪</small></div><div class="hint">بدون المرفوض والمرتجع. المسلَّم منها {{ number_format((float) $c['delivered_value'], 2) }} ₪</div></div>
+    </div>
+
+    <div class="grid-2">
+        <section class="panel" aria-labelledby="recent-title">
+            <div class="panel-head"><h2 id="recent-title">أحدث الطلبات</h2></div>
+            @if(count($c['recent']))
+                <table class="table cards">
+                    <thead><tr><th>الطلب</th><th>التاريخ</th><th>الحالة</th><th class="end">المبلغ</th></tr></thead>
+                    <tbody>
+                    @foreach($c['recent'] as $o)
+                        <tr>
+                            <td><a class="link" href="{{ route('mawkeb.orders.show', ['id' => $o->id]) }}">#{{ $o->id }}</a></td>
+                            <td data-hide-sm class="muted num">{{ \Illuminate\Support\Carbon::parse($o->ctime)->format('Y/m/d H:i') }}</td>
+                            <td><span class="badge {{ $badge((int) $o->statusdelivery, (int) $o->statuspayment) }}">{{ \App\Support\OrderStatus::deliveryLabel((int) $o->statusdelivery, (int) $o->statuspayment) }}</span></td>
+                            <td class="end num"><b>{{ number_format((float) $o->price + (float) $o->costs, 2) }} ₪</b></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @else
+                <div class="empty">@include('mawkeb.partials.icon', ['name' => 'cart'])<b>لا توجد طلبات بعد</b>عندما يطلب زبون من متجرك سيظهر طلبه هنا مباشرة.</div>
+            @endif
+        </section>
+
+        <div class="stack">
+            <section class="panel" aria-labelledby="share-title">
+                <h2 id="share-title">رابط متجرك</h2>
+                <p class="sub">انسخه وضعه في صفحتك على فيسبوك وإنستغرام وفي إعلاناتك.</p>
+                <div class="share">
+                    <input id="store-url" type="text" readonly value="{{ $storeUrl }}" aria-label="رابط المتجر">
+                    <button class="btn dark" type="button" data-copy="#store-url">@include('mawkeb.partials.icon', ['name' => 'copy'])<span>نسخ</span></button>
+                </div>
+                <p style="margin:12px 0 0;display:flex;gap:16px;flex-wrap:wrap">
+                    <a class="link" href="{{ $storeUrl }}" target="_blank" rel="noopener">فتح المتجر</a>
+                    <a class="link" href="https://wa.me/?text={{ rawurlencode('تسوّق من متجرنا: '.$storeUrl) }}" target="_blank" rel="noopener">مشاركة عبر واتساب</a>
+                </p>
+            </section>
+            <section class="panel" aria-labelledby="stock-title">
+                <div class="panel-head"><h2 id="stock-title">مخزون منخفض</h2><span class="muted num">{{ $c['active'] }} منشور من {{ $c['products'] }}</span></div>
+                @forelse($c['low_stock'] as $low)
+                    <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line-2)">
+                        <a class="link" href="{{ route('mawkeb.products.edit', ['id' => $low->id]) }}">{{ $low->label }}</a>
+                        <span class="badge {{ (int) $low->stocklevel === 0 ? 'bad' : 'pending' }}">{{ (int) $low->stocklevel === 0 ? 'نفد' : (int) $low->stocklevel.' متبقية' }}</span>
+                    </div>
+                @empty
+                    <p class="muted" style="margin:0">كل المنتجات المنشورة فيها أكثر من {{ \App\Support\MerchantMetrics::LOW_STOCK_THRESHOLD }} قطع.</p>
+                @endforelse
+            </section>
+        </div>
+    </div>
+@endif
+
+<form class="mobile-only" method="post" action="{{ $logoutUrl }}" style="margin-top:28px;text-align:center">@csrf
+    <button class="btn ghost small" type="submit">@include('mawkeb.partials.icon', ['name' => 'logout'])تسجيل الخروج</button>
+</form>
+@endsection
+
+@push('scripts')
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (button) {
+    button.addEventListener('click', function () {
+        var input = document.querySelector(button.dataset.copy), label = button.querySelector('span');
+        var done = function () { label.textContent = 'تم النسخ'; setTimeout(function () { label.textContent = 'نسخ'; }, 2000); };
+        if (navigator.clipboard) { navigator.clipboard.writeText(input.value).then(done); } else { input.select(); document.execCommand('copy'); done(); }
+    });
+});
+</script>
+@endpush

@@ -1,12 +1,145 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تفاصيل الطلب | متاجر موكب</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap"><style>*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#252525;font-family:Tajawal,Arial,sans-serif}header{background:#252525;color:#ff914d;padding:22px;font-size:23px;font-weight:800}main{max-width:1000px;margin:30px auto;padding:0 20px}a{color:#a84c15;text-decoration:none}.card{background:#fff;border:1px solid #e3e5e8;border-radius:15px;padding:24px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}th,td{padding:13px;border-bottom:1px solid #eee}th{background:#f8f8fa}.muted{color:#777}.row{display:flex;justify-content:space-between;gap:12px;margin:12px 0;flex-wrap:wrap}.btn{display:inline-block;background:#e97527;color:white;padding:12px 18px;border-radius:9px}@media(max-width:700px){.grid{grid-template-columns:1fr}.card{padding:16px}}</style></head><body><header>متاجر موكب</header><main><a href="{{ route('mawkeb.orders') }}">العودة إلى الطلبات</a><h1>تفاصيل الطلب #{{ $order->id }}</h1><p class="muted">{{ $site->label }} · {{ $order->ctime }}</p><div class="grid"><section class="card"><h2>بيانات الطلب</h2><p>حالة التوصيل الحالية · {{ \App\Support\OrderStatus::deliveryLabel((int)$order->statusdelivery,(int)$order->statuspayment) }} · الدفع: {{ \App\Support\OrderStatus::paymentLabel((int)$order->statuspayment) }}</p>
-@if(session('success'))<p role="status">{{ session('success') }}</p>@endif
-@error('delivery')<p role="alert">{{ $message }}</p>@enderror
-@if(\App\Support\OrderStatus::isOperational((int)$order->statusdelivery,(int)$order->statuspayment))<form method="post" action="{{ route('mawkeb.orders.delivery', $order->id) }}">@csrf @method('PATCH')
-<input type="hidden" name="previous" value="{{ $order->statusdelivery }}"><label>تحديث الحالة <select name="delivery">@foreach($states as $value => $label)@if($value > 0)<option value="{{ $value }}" @selected($value == $order->statusdelivery)>{{ $label }}</option>@endif @endforeach</select></label> <button>حفظ</button></form>@endif<div class="row"><span>رقم الفاتورة</span><b>{{ $order->invoiceno ?: '—' }}</b></div><div class="row"><span>قيمة المنتجات</span><b>{{ number_format((float)$order->price,2) }} {{ $order->currencyid }}</b></div><div class="row"><span>التكاليف المسجلة</span><b>{{ number_format((float)$order->costs,2) }} {{ $order->currencyid }}</b></div></section><section class="card"><h2>بيانات العميل والتوصيل</h2>@forelse($addresses as $address)<p><b>{{ $address->type === 'delivery' ? 'عنوان التوصيل' : 'بيانات الفوترة' }}</b></p><p>{{ $address->firstname }} {{ $address->lastname }}</p><p dir="ltr" style="text-align:right">{{ $address->mobile ?: $address->telephone }}</p><p>{{ $address->state }} {{ $address->city }} {{ $address->address1 }} {{ $address->address2 }} {{ $address->address3 }}</p>@empty<p class="muted">لا يوجد عنوان مسجل.</p>@endforelse</section></div><section class="card"><h2>محتويات الطلب</h2><div class="scroll"><table><thead><tr><th>المنتج</th><th>الرمز</th><th>الكمية</th><th>سعر الوحدة المسجل</th></tr></thead><tbody>@forelse($products as $product)<tr><td>{{ $product->name }}</td><td>{{ $product->prodcode }}</td><td>{{ $product->quantity }}</td><td>{{ $product->price !== null ? number_format((float)$product->price,2) : '—' }} {{ $product->currencyid }}</td></tr>@empty<tr><td colspan="4">لا توجد منتجات مسجلة.</td></tr>@endforelse</tbody></table></div></section><a class="btn" href="{{ url('/admin/'.rawurlencode($site->code).'/jqadm/search/order') }}">إدارة حالة الطلب من لوحة الإدارة</a><section class="card"><h2>الشحن عبر موكب</h2>@error('shipment')<p role="alert" style="color:#b42318">{{ $message }}</p>@enderror
-<p>مبلغ التحصيل عند الاستلام: <b>{{ $codAmount !== null ? $codAmount.' ₪' : 'غير محدد' }}</b> <span class="muted">(قيمة المنتجات + رسوم التوصيل المسجلة في الطلب)</span></p>
-@if($shipment)<p>حالة الربط: <b>{{ \App\Logistics\ShipmentState::LABELS[$shipment->state] ?? $shipment->state }}</b> · المرجع: <span dir="ltr">{{ $shipment->reference }}</span>@if($shipment->carrier_tracking_id) · رقم التتبع: <b dir="ltr">{{ $shipment->carrier_tracking_id }}</b>@endif</p>@if($shipment->last_error)<p class="muted">آخر خطأ: {{ $shipment->last_error }}</p>@endif
-@if($shipment->state === \App\Logistics\ShipmentState::FAILED)<form method="post" action="{{ route('mawkeb.orders.shipment.retry',['id'=>$order->id]) }}">@csrf<button class="btn">إعادة المحاولة</button></form>@endif
-@if(count($shipmentEvents))<details><summary>سجل الشحنة</summary>@foreach($shipmentEvents as $event)<p class="muted">{{ $event->created_at }} · {{ $event->event }}</p>@endforeach</details>@endif
-@elseif(\App\Support\ShipmentDraft::eligible($order))<form method="post" action="{{ route('mawkeb.orders.shipment.queue',['id'=>$order->id]) }}">@csrf<button class="btn" type="submit">إرسال إلى قائمة شحن موكب</button></form>@else<p>التجهيز متاح للطلبات الجديدة أو قيد الانتظار أو قيد التجهيز فقط.</p>@endif
-@if(\App\Support\ShipmentDraft::eligible($order))<p><a class="btn secondary" href="{{ route('mawkeb.orders.shipment',['id'=>$order->id]) }}">تحميل بيانات الشحنة (JSON)</a></p>@endif
-<p class="muted">لا يتم اعتبار الشحنة مُرسلة إلا بعد تأكيد شركة التوصيل وإصدار رقم تتبع. ربط واجهة موكب الفعلية بانتظار التوثيق الرسمي وبيانات الدخول.</p></section></main></body></html>
+@extends('layouts.merchant')
+@section('title', 'الطلب رقم '.$order->id)
+@section('content')
+@php
+    $d = (int) $order->statusdelivery; $p = (int) $order->statuspayment;
+    $flow = [[-1, 'جديد'], [1, 'قيد الانتظار'], [2, 'قيد التجهيز'], [3, 'تم الإرسال'], [4, 'تم التسليم']];
+    $position = $d === -1 ? 0 : ($d >= 1 && $d <= 4 ? $d : null);
+    $address = collect($addresses)->firstWhere('type', 'delivery') ?? collect($addresses)->first();
+    $phone = $address ? trim((string) ($address->mobile ?: $address->telephone)) : '';
+    $intl = preg_replace('/\D+/', '', $phone);
+    if ($intl !== '' && str_starts_with($intl, '0')) { $intl = '970'.substr($intl, 1); }
+    $delivery = collect($services)->firstWhere('type', 'delivery');
+    $badge = \App\Support\OrderStatus::isNew($d, $p) ? 'new' : ([1 => 'pending', 2 => 'progress', 3 => 'dispatched', 4 => 'delivered'][$d] ?? 'bad');
+@endphp
+<a class="back" href="{{ route('mawkeb.orders') }}">الطلبات</a>
+<div class="page-head">
+    <div>
+        <h1>الطلب رقم {{ $order->id }}</h1>
+        <p class="num">{{ \Illuminate\Support\Carbon::parse($order->ctime)->format('Y/m/d H:i') }}</p>
+    </div>
+    <span class="badge {{ $badge }}" style="font-size:15px;padding:6px 14px">{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</span>
+</div>
+
+@if($errors->any())<div class="notice bad" role="alert"><span>{{ $errors->first() }}</span></div>@endif
+
+<section class="panel">
+    @if($position !== null)
+        <div class="route progress" style="--stops:5">
+            @foreach($flow as $i => [$value, $label])
+                <div class="stop {{ $i < $position ? 'done' : ($i === $position ? 'here' : 'later') }}">
+                    <span class="dot">@if($i < $position)@include('mawkeb.partials.icon', ['name' => 'check'])@else{{ $i + 1 }}@endif</span>
+                    <span class="name">{{ $label }}</span>
+                </div>
+            @endforeach
+        </div>
+    @else
+        <div class="notice bad" style="margin:0"><span><b>{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</b>هذا الطلب خرج من مسار التوصيل العادي.</span></div>
+    @endif
+    @if(\App\Support\OrderStatus::isOperational($d, $p))
+        <form class="toolbar" style="margin:18px 0 0;padding-top:16px;border-top:1px dashed var(--line)" method="post" action="{{ route('mawkeb.orders.delivery', $order->id) }}">@csrf @method('PATCH')
+            <input type="hidden" name="previous" value="{{ $d }}">
+            <label for="delivery" style="margin:0">تغيير الحالة إلى</label>
+            <select id="delivery" name="delivery" style="width:auto;min-width:180px">
+                @foreach($states as $value => $label)<option value="{{ $value }}" @selected($value == $d)>{{ $label }}</option>@endforeach
+            </select>
+            <button class="btn dark" type="submit">حفظ الحالة</button>
+        </form>
+    @endif
+</section>
+
+<div class="grid-2" style="margin-top:18px">
+    <div class="stack">
+        <section class="panel">
+            <h2>المنتجات</h2>
+            <table class="table" style="margin-top:10px">
+                <thead><tr><th>المنتج</th><th>الكمية</th><th class="end">السعر</th></tr></thead>
+                <tbody>
+                @forelse($products as $item)
+                    <tr>
+                        <td><b>{{ $item->name }}</b><span class="sku">{{ $item->prodcode }}</span></td>
+                        <td class="num">× {{ rtrim(rtrim(number_format((float) $item->quantity, 2, '.', ''), '0'), '.') }}</td>
+                        <td class="end num">{{ $item->price !== null ? number_format((float) $item->price * (float) $item->quantity, 2) : '—' }} ₪</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="3" class="muted">لا توجد منتجات مسجلة.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+            <div class="totals num">
+                <div><span>المنتجات</span><span>{{ number_format((float) $order->price, 2) }} ₪</span></div>
+                <div><span>التوصيل @if($delivery)<span class="muted">({{ $delivery->name }})</span>@endif</span><span>{{ number_format((float) $order->costs, 2) }} ₪</span></div>
+                @if((float) $order->rebate > 0)<div class="muted"><span>الخصم المطبق</span><span>{{ number_format((float) $order->rebate, 2) }} ₪</span></div>@endif
+                <div class="grand"><span>يُحصَّل من الزبون</span><span>{{ $codAmount !== null ? number_format((float) $codAmount, 2).' ₪' : 'غير محدد' }}</span></div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>الشحن عبر موكب</h2>@if($shipment)<span class="badge {{ $shipment->state === 'submitted' || $shipment->state === 'synchronized' ? 'ok' : ($shipment->state === 'failed' ? 'bad' : 'info') }}">{{ \App\Logistics\ShipmentState::LABELS[$shipment->state] ?? $shipment->state }}</span>@endif</div>
+            @if($shipment)
+                <dl class="kv">
+                    <dt>مرجع الشحنة</dt><dd class="ltr">{{ $shipment->reference }}</dd>
+                    <dt>مبلغ التحصيل</dt><dd class="num">{{ $shipment->cod_amount !== null ? number_format((float) $shipment->cod_amount, 2).' ₪' : '—' }}</dd>
+                    @if($shipment->carrier_tracking_id)<dt>رقم التتبع</dt><dd class="ltr">{{ $shipment->carrier_tracking_id }}</dd>@endif
+                    @if($shipment->last_error)<dt>آخر خطأ</dt><dd style="color:var(--bad)">{{ $shipment->last_error }}</dd>@endif
+                </dl>
+                @if($shipment->state === \App\Logistics\ShipmentState::FAILED)
+                    <form method="post" action="{{ route('mawkeb.orders.shipment.retry', ['id' => $order->id]) }}" style="margin-top:14px">@csrf<button class="btn">إعادة المحاولة</button></form>
+                @endif
+                @if(count($shipmentEvents))
+                    <details style="margin-top:14px"><summary class="link" style="cursor:pointer">سجل الشحنة</summary>
+                        <ul class="timeline" style="margin-top:10px">
+                            @foreach($shipmentEvents as $event)
+                                <li><span class="num muted">{{ \Illuminate\Support\Carbon::parse($event->created_at)->format('m/d H:i') }}</span> {{ ['queued' => 'أُضيفت إلى قائمة الشحن', 'submitted' => 'أكدتها شركة التوصيل', 'retry_scheduled' => 'محاولة جديدة مجدولة', 'failed' => 'فشل الإرسال', 'manual_retry' => 'إعادة محاولة يدوية'][$event->event] ?? $event->event }}</li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
+            @elseif(\App\Support\ShipmentDraft::eligible($order))
+                <p class="sub">أضف الطلب إلى قائمة الشحن. يُرسل إلى موكب تلقائياً عند تفعيل الربط، ولا يُعتبر مُرسلاً قبل أن تؤكده شركة التوصيل برقم تتبع.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <form method="post" action="{{ route('mawkeb.orders.shipment.queue', ['id' => $order->id]) }}">@csrf<button class="btn" type="submit">@include('mawkeb.partials.icon', ['name' => 'truck'])إضافة إلى قائمة الشحن</button></form>
+                    <a class="btn ghost" href="{{ route('mawkeb.orders.shipment', ['id' => $order->id]) }}">@include('mawkeb.partials.icon', ['name' => 'download'])بيانات الشحنة</a>
+                </div>
+            @else
+                <p class="sub" style="margin:0">الشحن متاح للطلبات الجديدة وقيد الانتظار وقيد التجهيز.</p>
+            @endif
+        </section>
+    </div>
+
+    <div class="stack">
+        <section class="panel">
+            <h2>الزبون</h2>
+            @if($address)
+                <p style="margin:8px 0 2px;font-size:17px;font-weight:800">{{ trim($address->firstname.' '.$address->lastname) }}</p>
+                @if($phone)<p style="margin:0 0 12px"><a class="ltr num" href="tel:{{ $phone }}">{{ $phone }}</a></p>@endif
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+                    @if($phone)<a class="btn small ghost" href="tel:{{ $phone }}">اتصال</a>@endif
+                    @if($intl)<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $intl }}?text={{ rawurlencode('مرحباً '.$address->firstname.'، بخصوص طلبك رقم '.$order->id.' من '.$site->label) }}">@include('mawkeb.partials.icon', ['name' => 'whatsapp'])واتساب</a>@endif
+                </div>
+                <dl class="kv">
+                    <dt>المنطقة</dt><dd>{{ ['mawkeb-westbank' => 'الضفة الغربية', 'mawkeb-jerusalem' => 'القدس', 'mawkeb-interior' => 'الداخل'][\App\Support\DeliveryRegion::code($address->countryid ?? null, $address->state ?? null)] ?? ($address->state ?: '—') }}</dd>
+                    <dt>المدينة</dt><dd>{{ $address->city ?: '—' }}</dd>
+                    <dt>العنوان</dt><dd>{{ trim(implode('، ', array_filter([$address->address1, $address->address2, $address->address3]))) ?: '—' }}</dd>
+                </dl>
+            @else
+                <p class="muted">لا يوجد عنوان مسجل لهذا الطلب.</p>
+            @endif
+        </section>
+        @if(trim((string) $order->comment) !== '')
+            <section class="panel">
+                <h2>ملاحظة الزبون</h2>
+                <div class="note-box" style="margin-top:10px">{{ $order->comment }}</div>
+            </section>
+        @endif
+        <section class="panel">
+            <h2>الدفع</h2>
+            <dl class="kv" style="margin-top:10px">
+                <dt>الطريقة</dt><dd>الدفع عند الاستلام</dd>
+                <dt>الحالة</dt><dd>{{ \App\Support\OrderStatus::paymentLabel($p) }}</dd>
+                @if($order->invoiceno)<dt>الفاتورة</dt><dd class="ltr">{{ $order->invoiceno }}</dd>@endif
+            </dl>
+        </section>
+    </div>
+</div>
+@endsection

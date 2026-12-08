@@ -59,7 +59,7 @@ final class OrderStatus
         self::PAY_REFUSED => 'مرفوض',
         self::PAY_REFUND => 'مسترد',
         self::PAY_PENDING => 'بانتظار الدفع',
-        self::PAY_AUTHORIZED => 'الدفع عند الاستلام',
+        self::PAY_AUTHORIZED => 'بانتظار التحصيل',
         self::PAY_RECEIVED => 'تم التحصيل',
         self::PAY_TRANSFERRED => 'تم التحويل',
     ];

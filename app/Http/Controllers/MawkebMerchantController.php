@@ -115,7 +115,7 @@ class MawkebMerchantController extends Controller
         $site = $this->site($request);
         $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'service');
         $services = $this->services($manager, (string) $site->siteid);
-        return view('mawkeb.settings', ['site' => $site, 'services' => $services, 'options' => self::SERVICES]);
+        return view('mawkeb.settings', ['site' => $site, 'services' => $services, 'options' => self::SERVICES, 'active' => 'settings']);
     }
 
     public function updateSettings(Request $request)
@@ -141,8 +141,66 @@ class MawkebMerchantController extends Controller
                 $query->where('label', 'ilike', '%'.$q.'%')->orWhere('code', 'ilike', '%'.$q.'%');
             });
         }
+        $status = $request->query('status');
+        if ($status === 'published') { $query->where('status', 1); }
+        if ($status === 'draft') { $query->where('status', '<>', 1); }
         $rows = $query->orderByDesc('id')->paginate(25, ['id','code','label','status','instock','type'])->withQueryString();
-        return view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'products','q'=>$q]);
+        $extras = $this->productExtras($rows->pluck('id')->all(), (string) $site->siteid);
+        $totals = DB::table('mshop_product')->where('siteid', $site->siteid)
+            ->selectRaw('count(*) as total, sum(case when status = 1 then 1 else 0 end) as published')->first();
+        return view('mawkeb.products', ['site'=>$site,'rows'=>$rows,'q'=>$q,'extras'=>$extras,'totals'=>$totals,'status'=>$status,'active'=>'products']);
+    }
+
+    /**
+     * Price, stock and first image for a page of products, all scoped to the merchant's site.
+     * @return array<int,array{price:?string,original:?string,stock:?float,image:?string}>
+     */
+    private function productExtras(array $ids, string $siteId): array
+    {
+        $out = array_fill_keys($ids, ['price' => null, 'original' => null, 'stock' => null, 'image' => null]);
+        if (!$ids) { return $out; }
+        $refs = array_map('strval', $ids);
+        $prices = DB::table('mshop_product_list as l')
+            ->join('mshop_price as p', function ($join) { $join->on(DB::raw('CAST(p.id AS VARCHAR(36))'), '=', 'l.refid')->on('p.siteid', '=', 'l.siteid'); })
+            ->where('l.siteid', $siteId)->where('l.domain', 'price')->whereIn('l.parentid', $ids)
+            ->where('p.currencyid', 'ILS')->where('p.type', 'default')->orderBy('l.pos')
+            ->get(['l.parentid', 'p.value', 'p.rebate']);
+        foreach ($prices as $price) {
+            if ($out[$price->parentid]['price'] === null) {
+                $out[$price->parentid]['price'] = $price->value;
+                $out[$price->parentid]['original'] = (float) $price->rebate > 0 ? number_format((float) $price->value + (float) $price->rebate, 2, '.', '') : null;
+            }
+        }
+        foreach (DB::table('mshop_stock')->where('siteid', $siteId)->where('type', 'default')->whereIn('prodid', $refs)->get(['prodid', 'stocklevel']) as $stock) {
+            $out[(int) $stock->prodid]['stock'] = $stock->stocklevel;
+        }
+        $media = DB::table('mshop_product_list as l')
+            ->join('mshop_media as m', function ($join) { $join->on(DB::raw('CAST(m.id AS VARCHAR(36))'), '=', 'l.refid')->on('m.siteid', '=', 'l.siteid'); })
+            ->where('l.siteid', $siteId)->where('l.domain', 'media')->whereIn('l.parentid', $ids)->orderBy('l.pos')
+            ->get(['l.parentid', 'm.preview', 'm.link']);
+        foreach ($media as $item) {
+            if ($out[$item->parentid]['image'] !== null) { continue; }
+            $previews = json_decode((string) $item->preview, true) ?: [];
+            $path = $previews['240'] ?? (is_array($previews) && $previews ? reset($previews) : $item->link);
+            if ($path) {
+                $out[$item->parentid]['image'] = preg_match('#^(https?:)?//#', $path) ? $path : url('aimeos/'.ltrim($path, '/'));
+            }
+        }
+        return $out;
+    }
+
+    /** Customer name/phone/city for a page of orders, scoped to the merchant's site. */
+    private function orderCustomers(array $ids, string $siteId): array
+    {
+        $out = [];
+        if (!$ids) { return $out; }
+        $rows = DB::table('mshop_order_address')->where('siteid', $siteId)->whereIn('parentid', $ids)
+            ->orderByRaw("case when type = 'delivery' then 0 else 1 end")
+            ->get(['parentid', 'firstname', 'lastname', 'mobile', 'telephone', 'city', 'state', 'countryid']);
+        foreach ($rows as $row) {
+            $out[$row->parentid] ??= $row;
+        }
+        return $out;
     }
 
     private function categories(object $site)
@@ -196,13 +254,20 @@ class MawkebMerchantController extends Controller
     public function createProduct(Request $request)
     {
         $site = $this->site($request);
-        return view('mawkeb.product-create', ['site' => $site, 'categories' => $this->categories($site)]);
+        return view('mawkeb.product-create', ['site' => $site, 'categories' => $this->categories($site), 'active' => 'products']);
     }
 
     public function storeProduct(Request $request)
     {
         $site = $this->site($request);
+        if (trim((string) $request->input('code')) === '') {
+            // Merchants without inventory systems should not have to invent SKUs.
+            do { $generated = 'P-'.strtoupper(\Illuminate\Support\Str::random(6)); }
+            while (DB::table('mshop_product')->where('siteid', $site->siteid)->where('code', $generated)->exists());
+            $request->merge(['code' => $generated]);
+        }
         $data = $request->validate([
+            'status'=>['nullable','in:0,1'],
             'label'=>['required','string','max:255'],
             'code'=>['required','string','max:64','regex:/^[A-Za-z0-9_-]+$/', \Illuminate\Validation\Rule::unique('mshop_product','code')->where('siteid',$site->siteid)],
             'price'=>['required','numeric','min:0','max:999999','decimal:0,2'],
@@ -215,7 +280,7 @@ class MawkebMerchantController extends Controller
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
         $manager = \Aimeos\MShop::create($context,'index');
-        $item = $manager->create()->setType('default')->setCode($data['code'])->setLabel($data['label'])->setStatus(0);
+        $item = $manager->create()->setType('default')->setCode($data['code'])->setLabel($data['label'])->setStatus((int) ($data['status'] ?? 0));
         $price = \Aimeos\MShop::create($context,'price')->create()->setType('default')->setDomain('product')->setCurrencyId('ILS')->setValue($data['price'])->setQuantity(1)->setStatus(1);
         $price->setRebate(number_format(($data['original_price'] ?? $data['price']) - $data['price'], 2, '.', ''));
         $list = \Aimeos\MShop::create($context,'product/lists')->create()->setType('default')->setStatus(1);
@@ -224,7 +289,7 @@ class MawkebMerchantController extends Controller
         $item->addStockItem($stock);
         $this->description($context,$item,(string)$site->siteid,$data['description'] ?? '');
         $this->saveProduct($request, $manager, $item, $site);
-        return redirect()->route('mawkeb.products')->with('success','تم إنشاء المنتج كمسودة. راجع التصنيف والصور قبل نشره.');
+        return redirect()->route('mawkeb.products')->with('success', ($data['status'] ?? 0) == 1 ? 'تم نشر المنتج في متجرك.' : 'تم حفظ المنتج كمسودة.');
     }
 
     public function editProduct(Request $request, string $id)
@@ -234,7 +299,7 @@ class MawkebMerchantController extends Controller
         abort_unless($product, 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context,'locale')->bootstrap($site->code,'ar','ILS'));
-        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock','text']);
+        $item = \Aimeos\MShop::create($context,'product')->get($id,['price','stock','text','catalog']);
         $prices = $item->getRefItems('price','default','default',false)->filter(fn($p) => $p->getSiteId() === (string)$site->siteid && $p->getCurrencyId() === 'ILS' && $p->getQuantity() === 1.0);
         $stocks = $item->getStockItems('default')->filter(fn($s) => $s->getSiteId() === (string)$site->siteid);
         $price = $prices->count() === 1 ? $prices->first()->getValue() : null;
@@ -245,7 +310,10 @@ class MawkebMerchantController extends Controller
         $categories = $this->categories($site);
         $originalPrice = $price !== null && (float) $prices->first()->getRebate() > 0
             ? number_format((float) $price + (float) $prices->first()->getRebate(), 2, '.', '') : null;
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice'));
+        $image = $this->productExtras([(int) $id], (string) $site->siteid)[(int) $id]['image'] ?? null;
+        $currentCategory = $item->getListItems('catalog', 'default', null, false)->first()?->getRefId();
+        $active = 'products';
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','currentCategory','active'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -301,13 +369,13 @@ class MawkebMerchantController extends Controller
         $order = DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->first();
         abort_unless($order, 404);
         $products = DB::table('mshop_order_product')->where('siteid',$site->siteid)->where('parentid',$order->id)->orderBy('pos')->get(['name','prodcode','quantity','price','currencyid']);
-        $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','firstname','lastname','mobile','telephone','city','state','address1','address2','address3']);
+        $addresses = DB::table('mshop_order_address')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','firstname','lastname','mobile','telephone','city','state','countryid','address1','address2','address3']);
         $services = DB::table('mshop_order_service')->where('siteid',$site->siteid)->where('parentid',$order->id)->get(['type','code','name']);
         $codAmount = null;
         try { $codAmount = \App\Support\ShipmentDraft::codAmount($order, $services); } catch (\DomainException $e) {}
         $shipment = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments') ? \App\Logistics\ShipmentOutbox::forOrder((string)$site->siteid, $order->id) : null;
         $shipmentEvents = $shipment ? \App\Logistics\ShipmentOutbox::events((string)$site->siteid, (int)$shipment->id) : collect();
-        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents') + ['states' => OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
+        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents') + ['states' => OrderStatus::DELIVERY_LABELS, 'active' => 'orders'])->header('Cache-Control','private, no-store');
     }
 
     public function queueShipment(Request $request, string $id)
@@ -435,6 +503,10 @@ class MawkebMerchantController extends Controller
             }, 'mawkeb-orders.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
         }
         $rows = $query->orderByDesc('id')->paginate(25, $columns)->withQueryString();
-        return response()->view('mawkeb.records', ['site'=>$site,'rows'=>$rows,'kind'=>'orders','q'=>$q,'states'=>[OrderStatus::FILTER_NEW=>'طلب جديد'] + OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
+        $customers = $this->orderCustomers($rows->pluck('id')->all(), (string) $site->siteid);
+        $tabs = DB::table('mshop_order')->where('siteid', $site->siteid)->where(OrderStatus::scope('mshop_order'))
+            ->selectRaw('statusdelivery, count(*) as total')->groupBy('statusdelivery')->pluck('total', 'statusdelivery');
+        return response()->view('mawkeb.orders', ['site'=>$site,'rows'=>$rows,'q'=>$q,'customers'=>$customers,'tabs'=>$tabs,'status'=>$status,'active'=>'orders',
+            'states'=>[OrderStatus::FILTER_NEW=>'طلب جديد'] + OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
     }
 }

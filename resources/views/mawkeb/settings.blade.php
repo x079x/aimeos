@@ -1,13 +1,68 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إعدادات المتجر | موكب</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap"><style>*{box-sizing:border-box}body{margin:0;font-family:Tajawal,Arial,sans-serif;background:#f6f7f9;color:#252525}header{background:#252525;color:#ff914d;font-size:24px;font-weight:800;padding:24px}main{max-width:800px;margin:32px auto;padding:0 20px}.card{background:#fff;border:1px solid #e3e5e8;border-radius:14px;padding:24px;margin:20px 0}label{display:block;margin:16px 0 8px;font-weight:700}input{width:100%;border:1px solid #ddd;border-radius:8px;padding:13px;font:inherit}button,.btn{background:#e97527;color:white;padding:13px 22px;border:0;border-radius:9px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}a{color:#a84c15}p{line-height:1.6}.muted{color:#777}.error{color:#b42318}.success{color:#18733d}</style></head><body><header>متاجر موكب</header><main><a href="{{ route('mawkeb.dashboard') }}">العودة إلى لوحة التحكم</a><h1>إعدادات المتجر</h1>@if(session('success'))<p class="success" role="status">{{ session('success') }}</p>@endif<section class="card"><h2>معلومات المتجر</h2><form method="post" action="{{ route('mawkeb.settings.update') }}">@csrf @method('PATCH')<label for="label">اسم المتجر</label><input id="label" name="label" maxlength="100" required value="{{ old('label',$site->label) }}">@error('label')<p class="error">{{ $message }}</p>@enderror<label for="code">رابط المتجر</label><input id="code" dir="ltr" readonly value="{{ url('/ar/'.$site->code) }}"><p class="muted">الرابط ثابت حتى لا تتعطل الروابط المشتركة مع العملاء.</p><button type="submit">حفظ الإعدادات</button></form></section><section class="card"><h2>اللغة والعملة</h2><p>اللغة: العربية</p><p>العملة: الشيكل الإسرائيلي (ILS) ₪</p><a class="btn" href="{{ url('/ar/'.$site->code) }}" target="_blank" rel="noopener">زيارة المتجر</a></section>
-<section class="card"><h2>الدفع ومناطق التوصيل</h2>
-<p>فعّل المناطق التي تخدمها وحدّد رسوم كل منطقة بالشيكل. يختار الزبون منطقة التوصيل عند الشراء.</p>
-@if($errors->any())<ul role="alert">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif
-<form method="post" action="{{ route('mawkeb.services.update') }}">@csrf @method('PATCH')
-<input type="hidden" name="service_form" value="1">
-@foreach($options as $code => [$type, $provider, $label])
-@php($item = $services[$code] ?? null)
-<label><input style="width:auto" type="checkbox" name="enabled[{{ $code }}]" value="1" @checked(old('service_form') ? old('enabled.'.$code) : $item?->getStatus() == 1)> {{ $label }}</label>
-@if($type === 'delivery')<label for="fee-{{ $code }}">رسوم التوصيل إلى {{ $label }} (₪)</label>
-<input id="fee-{{ $code }}" type="number" min="0" max="999999" step="0.01" name="fee[{{ $code }}]" value="{{ old('fee.'.$code, $item?->getRefItems('price','default','default',false)->first()?->getCosts()) }}">@endif
-@endforeach
-<p><button>حفظ خيارات الدفع والتوصيل</button></p></form></section></main></body></html>
+@extends('layouts.merchant')
+@section('title', 'التوصيل والإعدادات')
+@section('content')
+@php
+    $zoneHelp = [
+        'mawkeb-westbank' => 'جنين، طوباس، طولكرم، نابلس، قلقيلية، سلفيت، رام الله والبيرة، أريحا، بيت لحم، الخليل',
+        'mawkeb-jerusalem' => 'القدس وضواحيها',
+        'mawkeb-interior' => 'الشمال، حيفا، المركز، تل أبيب – يافا، الجنوب',
+    ];
+    $fee = fn ($item) => $item?->getRefItems('price', 'default', 'default', false)->first()?->getCosts();
+    $isOn = fn ($code, $item) => old('service_form') ? (bool) old('enabled.'.$code) : ($item?->getStatus() == 1);
+@endphp
+<div class="page-head"><div><h1>التوصيل والإعدادات</h1><p>حدّد أين توصّل وكم يدفع الزبون للتوصيل.</p></div></div>
+
+@if($errors->any())<div class="notice bad" role="alert"><span><b>لم يتم الحفظ.</b>{{ $errors->first() }}</span></div>@endif
+
+<div class="grid-2">
+    <form class="panel" method="post" action="{{ route('mawkeb.services.update') }}">@csrf @method('PATCH')
+        <input type="hidden" name="service_form" value="1">
+        <h2>الدفع ومناطق التوصيل</h2>
+        <p class="sub">يرى الزبون المنطقة المناسبة لعنوانه فقط، مع رسومها، ويُضاف المبلغ إلى ما يُحصَّل عند الاستلام.</p>
+
+        @php($cod = $services['mawkeb-cod'] ?? null)
+        <div class="zone {{ $isOn('mawkeb-cod', $cod) ? 'on' : '' }}" style="margin-bottom:18px">
+            <label class="switch"><input type="checkbox" name="enabled[mawkeb-cod]" value="1" @checked($isOn('mawkeb-cod', $cod))><span>الدفع عند الاستلام<span class="meta" style="display:block">يدفع الزبون لمندوب موكب عند التسليم.</span></span></label>
+        </div>
+
+        <div class="zones">
+            @foreach($options as $code => [$type, $provider, $label])
+                @continue($type !== 'delivery')
+                @php($item = $services[$code] ?? null)
+                <div class="zone {{ $isOn($code, $item) ? 'on' : '' }}">
+                    <label class="switch"><input type="checkbox" name="enabled[{{ $code }}]" value="1" @checked($isOn($code, $item))><span>{{ $label }}<span class="meta" style="display:block">{{ $zoneHelp[$code] ?? '' }}</span></span></label>
+                    <div>
+                        <label class="sr" for="fee-{{ $code }}">رسوم التوصيل إلى {{ $label }}</label>
+                        <div class="money"><input id="fee-{{ $code }}" type="number" inputmode="decimal" min="0" max="999999" step="0.01" name="fee[{{ $code }}]" placeholder="رسوم التوصيل" value="{{ old('fee.'.$code, $fee($item)) }}"></div>
+                        @error('fee.'.$code)<p class="error">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        <p class="help muted" style="font-size:13px;margin:12px 0 16px">أدخل الرسوم المتفق عليها مع موكب لكل منطقة. اكتب 0 إذا كان التوصيل مجانياً للزبون.</p>
+        <button class="btn" type="submit">حفظ إعدادات التوصيل</button>
+    </form>
+
+    <div class="stack">
+        <form class="panel" method="post" action="{{ route('mawkeb.settings.update') }}">@csrf @method('PATCH')
+            <h2>المتجر</h2>
+            <div class="field" style="margin-top:12px">
+                <label for="label">اسم المتجر</label>
+                <input id="label" name="label" maxlength="100" required value="{{ old('label', $site->label) }}">
+                @error('label')<p class="error">{{ $message }}</p>@enderror
+                <p class="help">يظهر لزبائنك في أعلى المتجر.</p>
+            </div>
+            <div class="field">
+                <label for="code">رابط المتجر</label>
+                <input id="code" dir="ltr" readonly value="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $site->code]) }}">
+                <p class="help">الرابط ثابت حتى لا تتعطل الروابط التي شاركتها.</p>
+            </div>
+            <button class="btn dark" type="submit">حفظ</button>
+        </form>
+        <section class="panel">
+            <h2>اللغة والعملة</h2>
+            <dl class="kv" style="margin-top:10px"><dt>اللغة</dt><dd>العربية</dd><dt>العملة</dt><dd>الشيكل ₪</dd></dl>
+        </section>
+    </div>
+</div>
+@endsection

@@ -62,14 +62,22 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
         return redirect()->route('aimeos_shop_account', $params);
     }
     $counts = [];
+    $setup = ['verified' => $verified, 'delivery' => false, 'cod' => false, 'product' => false, 'published' => false, 'order' => false];
     if ($verified && $hasSite) {
         $counts = \App\Support\MerchantMetrics::forSite((string) $site->siteid);
+        $services = \Illuminate\Support\Facades\DB::table('mshop_service')->where('siteid', (string) $site->siteid)
+            ->where('status', 1)->whereIn('code', ['mawkeb-cod', 'mawkeb-westbank', 'mawkeb-jerusalem', 'mawkeb-interior'])->pluck('code')->all();
+        $setup['cod'] = in_array('mawkeb-cod', $services, true);
+        $setup['delivery'] = count(array_diff($services, ['mawkeb-cod'])) > 0;
+        $setup['product'] = $counts['products'] > 0;
+        $setup['published'] = $counts['active'] > 0;
+        $setup['order'] = $counts['orders'] > 0;
     }
     return view('mawkeb.dashboard', [
         'user' => $user, 'verified' => $verified, 'hasSite' => $hasSite,
         'storeCode' => $code,
         'siteLabel' => $site->label ?? 'متاجر موكب',
-        'counts' => $counts,
+        'counts' => $counts, 'setup' => $setup, 'site' => $site, 'active' => 'dashboard',
         'storeUrl' => route('aimeos_home', $params),
         'adminUrl' => url('/admin/'.rawurlencode($code).'/jqadm/search/dashboard'),
         'logoutUrl' => route('logout', $params),
