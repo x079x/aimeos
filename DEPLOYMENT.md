@@ -36,6 +36,7 @@ optional admin account → `deploy/runtime-check.php` → Apache, plus backgroun
 | `MAWKEB_JOB_INTERVAL` | seconds between worker runs, default 60 |
 | `MAWKEB_ORDER_JOBS` | Aimeos jobs to run, default `order/service/delivery` |
 | `TRUSTED_PROXIES` | `*` on Railway: the app is only reachable through Railway's edge proxy; needed so signed links (email verification, password reset) validate against the https URL |
+| `MAWKEB_PLATFORM_ADMINS` | comma-separated e-mails of verified accounts that get platform-admin rights at start (audited; never revoked automatically) |
 | `RAILWAY_ENVIRONMENT_NAME` | set by Railway; `staging` enables staging-only behaviour |
 
 ### Staging account verification

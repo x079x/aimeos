@@ -44,6 +44,7 @@ class Handler extends ExceptionHandler
                 return response()->view('mawkeb.store-unavailable', [], 404);
             }
         });
-        $this->dontReport[] = \Aimeos\MShop\Locale\Exception::class;
+        // Not-found lookups (unknown store or product URL) are expected traffic, not errors.
+        $this->reportable(fn (\Aimeos\MShop\Exception $e) => $e->getCode() === 404 ? false : null);
     }
 }

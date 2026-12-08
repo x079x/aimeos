@@ -1,6 +1,6 @@
 # Project status — MAWKEB STORES
 
-_Last updated: 2026-12-08 (session 1: audit, stabilization, merchant console redesign)_
+_Last updated: 2026-12-08 (session 1, batch 3: storefront, checkout, store design, platform admin)_
 
 Legend: **Implemented** (code exists) · **Deployed** (live on staging) · **Tested** (evidence
 in TESTING.md) · **Commercially ready** (none yet — see blockers).
@@ -42,12 +42,25 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 - Registration could leave orphaned stores → rollback.
 - Builds were not reproducible → `composer.lock` committed.
 
+## Batch 3 (deployed, tested on staging and locally)
+- Customer storefront rebuilt: branded home, product page, one-page COD checkout, thank-you
+  page; legacy Aimeos shop URLs redirect. Staging run: Bethlehem order 89 + 20 = 109 placed
+  from a mobile browser and reached "pending" via the worker.
+- Merchant store design page (logo, colour, banner, announcement, about, WhatsApp, phone,
+  Instagram/Facebook/TikTok, policies, SEO) with live preview.
+- Landing page and sign-in/sign-up/verification redesigned.
+- Orders: notes/history, cancellation with stock release, cancelled tab, rich CSV.
+- Products: bulk publish/hide/delete, duplicate, multiple images, image removal.
+- Platform admin: overview, health, stores, suspend/activate with audit log, shipments,
+  audit page; admins granted via `MAWKEB_PLATFORM_ADMINS`.
+
 ## Known risks / bugs
 - Sessions were file-based and lost on every deploy; database sessions migration added —
   staging switched to `SESSION_DRIVER=database` in the same batch.
-- Storefront (customer side) still uses the original Aimeos checkout: 4 steps, asks for
-  fields a COD customer does not need, shows an empty delivery step when the zone is not
-  served. Needs the single-page mobile checkout (next priority).
+- Aimeos customer account pages (/profile) and the old confirmation page still use the
+  generic Aimeos look (not linked from the new storefront).
+- No platform admin exists on staging until `MAWKEB_PLATFORM_ADMINS` is set.
+- Test stores on staging: `mawkeb-e2e-test`, `mawkeb-e2e-test-two` (fictional data).
 - Old Breeze feature tests in `tests/Feature` do not match the multi-store setup and fail;
   the E2E scripts and build checks are the current safety net.
 - Registration rollback path is implemented but not exercised by a test.
@@ -60,7 +73,7 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 3. Approved commercial delivery prices per region (test stores use synthetic fees).
 
 ## Next priorities
-1. Single-page mobile COD checkout + thank-you page + "we don't deliver here" message.
-2. Storefront visual identity per store (logo, colours, WhatsApp button).
-3. Platform admin: merchants, verification, stores, orders volume, failed shipments, audit.
-4. Real carrier driver as soon as documentation arrives.
+1. Marketing pixels per store (Meta Pixel/CAPI, GA4, TikTok) with Purchase fired once.
+2. Product variants (sizes/colours) and categories management in the MAWKEB console.
+3. Real carrier driver + status sync as soon as documentation arrives.
+4. SMTP, then order-confirmation emails/WhatsApp templates.

@@ -57,3 +57,21 @@ The real MAWKEB/LogesTechs driver is blocked on official API docs and credential
 `deploy/start.sh` starts a loop (as `www-data`) every `MAWKEB_JOB_INTERVAL` seconds:
 `aimeos:jobs order/service/delivery` then `mawkeb:shipments`. There is no separate queue
 worker service yet (keeps Railway cost unchanged).
+
+## Storefront (customer side)
+MAWKEB renders the customer pages itself (`resources/views/mawkeb/store`, `layouts/store`,
+`public/mawkeb/store.css`, `App\Http\Controllers\StorefrontController`,
+`App\Support\Storefront`). All commerce work still goes through Aimeos frontend controllers:
+product search/detail (visibility, dates, index), basket, delivery/payment services
+(including the `MawkeBRegion` eligibility decorator), `basket->store()` for the order and
+`service->process()` for COD (`MawkebCod`). URLs: `/ar/{store}` (home, overridden Aimeos
+catalogue home view), `/ar/{store}/p/{id}/{slug}`, `POST /ar/{store}/cart`,
+`/ar/{store}/order` (one-page checkout), `/ar/{store}/order/thanks`. Old Aimeos
+basket/checkout/search/detail GET URLs redirect (middleware `MawkebStorefrontRedirect`).
+Per-store branding lives in the Aimeos site config key `mawkeb` (`App\Support\StoreBrand`);
+logo/icon use the Aimeos site logo/icon fields; uploads go to the `fs-media` filesystem.
+
+## Platform administration
+`App\Http\Controllers\MawkebPlatformController` under `/merchant/platform`, verified
+superusers only. Store suspension uses the Aimeos site status (0 = offline). Every admin
+action is written to `mawkeb_audit_log`. Merchant order notes/history: `mawkeb_order_notes`.
