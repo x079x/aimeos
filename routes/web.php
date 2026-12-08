@@ -110,10 +110,14 @@ Route::middleware('auth')->prefix('merchant')->group(function () {
     Route::get('products', [\App\Http\Controllers\MawkebMerchantController::class, 'products'])->name('mawkeb.products');
     Route::get('products/create', [\App\Http\Controllers\MawkebMerchantController::class, 'createProduct'])->name('mawkeb.products.create');
     Route::post('products', [\App\Http\Controllers\MawkebMerchantController::class, 'storeProduct'])->name('mawkeb.products.store');
+    Route::post('products/bulk', [\App\Http\Controllers\MawkebMerchantController::class, 'bulkProducts'])->middleware('throttle:30,1')->name('mawkeb.products.bulk');
+    Route::post('products/{id}/duplicate', [\App\Http\Controllers\MawkebMerchantController::class, 'duplicateProduct'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.products.duplicate');
     Route::get('products/{id}/edit', [\App\Http\Controllers\MawkebMerchantController::class, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
     Route::patch('products/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'updateProduct'])->whereNumber('id')->name('mawkeb.products.update');
     Route::post('orders/{id}/shipment', [\App\Http\Controllers\MawkebMerchantController::class, 'queueShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.queue');
     Route::post('orders/{id}/shipment/retry', [\App\Http\Controllers\MawkebMerchantController::class, 'retryShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.retry');
+    Route::post('orders/{id}/notes', [\App\Http\Controllers\MawkebMerchantController::class, 'addNote'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.notes');
+    Route::post('orders/{id}/cancel', [\App\Http\Controllers\MawkebMerchantController::class, 'cancelOrder'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.cancel');
     Route::get('orders/{id}/shipment-draft', [\App\Http\Controllers\MawkebMerchantController::class, 'shipmentDraft'])->whereNumber('id')->name('mawkeb.orders.shipment');
     Route::get('orders/{id}', [\App\Http\Controllers\MawkebMerchantController::class, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
     Route::get('orders', [\App\Http\Controllers\MawkebMerchantController::class, 'orders'])->name('mawkeb.orders');

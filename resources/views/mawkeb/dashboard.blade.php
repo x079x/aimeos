@@ -18,7 +18,7 @@
         ['3', 'تم الإرسال', $c['dispatched'] ?? null],
         ['4', 'تم التسليم', $c['delivered'] ?? null],
     ];
-    $badge = fn ($d, $p) => \App\Support\OrderStatus::isNew($d, $p) ? 'new' : ([1 => 'pending', 2 => 'progress', 3 => 'dispatched', 4 => 'delivered'][$d] ?? 'bad');
+    $badge = fn ($d, $p) => \App\Support\OrderStatus::badge($d, $p);
 @endphp
 
 <div class="page-head">

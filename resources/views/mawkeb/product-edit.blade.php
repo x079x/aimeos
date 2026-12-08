@@ -10,4 +10,6 @@
 <form enctype="multipart/form-data" method="post" action="{{ route('mawkeb.products.update', ['id' => $product->id]) }}">@csrf @method('PATCH')
     @include('mawkeb.product-form')
 </form>
+<form id="duplicate-form" method="post" action="{{ route('mawkeb.products.duplicate', ['id' => $product->id]) }}">@csrf</form>
+<form id="delete-form" method="post" action="{{ route('mawkeb.products.bulk') }}" onsubmit="return confirm('حذف هذا المنتج نهائياً؟')">@csrf<input type="hidden" name="action" value="delete"><input type="hidden" name="ids[]" value="{{ $product->id }}"></form>
 @endsection

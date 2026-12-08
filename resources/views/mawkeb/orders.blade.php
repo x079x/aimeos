@@ -2,9 +2,10 @@
 @section('title', 'الطلبات')
 @section('content')
 @php
-    $tabList = ['' => ['كل الطلبات', $tabs->sum()], 'new' => ['جديدة', $tabs[-1] ?? 0]];
-    foreach (\App\Support\OrderStatus::DELIVERY_LABELS as $value => $label) { $tabList[(string) $value] = [$label, $tabs[$value] ?? 0]; }
-    $badge = fn ($d, $p) => \App\Support\OrderStatus::isNew($d, $p) ? 'new' : ([1 => 'pending', 2 => 'progress', 3 => 'dispatched', 4 => 'delivered'][$d] ?? 'bad');
+    $tabList = ['' => ['كل الطلبات', $tabs->sum()], 'new' => ['جديدة', $tabs['-1'] ?? 0]];
+    foreach (\App\Support\OrderStatus::DELIVERY_LABELS as $value => $label) { $tabList[(string) $value] = [$label, $tabs[(string) $value] ?? 0]; }
+    $tabList['canceled'] = ['ملغية', $tabs['canceled'] ?? 0];
+    $badge = fn ($d, $p) => \App\Support\OrderStatus::badge($d, $p);
 @endphp
 <div class="page-head">
     <div><h1>الطلبات</h1><p>كل طلب يصل من متجرك يظهر هنا فوراً، ويمكنك متابعته حتى التسليم.</p></div>

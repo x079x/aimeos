@@ -282,3 +282,12 @@ input[type=file]::file-selector-button{font:700 14px Tajawal,sans-serif;border:1
 .sp-btn{font-style:normal;background:var(--p);color:#fff;width:max-content;padding:4px 12px;border-radius:8px;font-weight:700;margin-top:4px}
 .sp-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px}
 .sp-cards i{aspect-ratio:1;border-radius:8px;background:var(--line-2)}
+
+/* Products: bulk + gallery */
+.bulkbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--charcoal);color:#fff;border-radius:var(--r-m);padding:10px 14px;margin-bottom:12px}
+.bulkbar select{background:#fff}
+.gallery-edit{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.gimg{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:500;margin:0;cursor:pointer}
+.gimg img{width:76px;height:76px;object-fit:cover;border-radius:var(--r-s);border:1px solid var(--line)}
+.gimg:has(input:checked) img{opacity:.35;outline:2px solid var(--bad)}
+.table input[type=checkbox]{width:18px;height:18px;accent-color:var(--orange)}

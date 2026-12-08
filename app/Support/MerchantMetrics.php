@@ -15,7 +15,9 @@ final class MerchantMetrics
     public static function forSite(string $siteId): array
     {
         $products = DB::table('mshop_product')->where('siteid', $siteId);
-        $orders = fn () => DB::table('mshop_order')->where('siteid', $siteId)->where(OrderStatus::scope('mshop_order'));
+        $all = fn () => DB::table('mshop_order')->where('siteid', $siteId)->where(OrderStatus::scope('mshop_order'));
+        // Live orders: everything placed except cancelled ones.
+        $orders = fn () => $all()->whereNotIn('statuspayment', [OrderStatus::PAY_DELETED, OrderStatus::PAY_CANCELED, OrderStatus::PAY_REFUSED]);
 
         $byStatus = $orders()->selectRaw('statusdelivery, count(*) as total')->groupBy('statusdelivery')->pluck('total', 'statusdelivery');
         $count = fn (int $status) => (int) ($byStatus[$status] ?? 0);
@@ -40,7 +42,7 @@ final class MerchantMetrics
             ->orderBy('stock.stocklevel')->limit(5)
             ->get(['product.id', 'product.label', 'stock.stocklevel']);
 
-        $recent = $orders()->orderByDesc('id')->limit(5)
+        $recent = $all()->orderByDesc('id')->limit(5)
             ->get(['id', 'invoiceno', 'ctime', 'price', 'costs', 'currencyid', 'statusdelivery', 'statuspayment']);
 
         return [
@@ -54,6 +56,7 @@ final class MerchantMetrics
             'delivered' => $count(OrderStatus::DELIVERY_DELIVERED),
             'refused' => $count(OrderStatus::DELIVERY_REFUSED),
             'returned' => $count(OrderStatus::DELIVERY_RETURNED),
+            'canceled' => $all()->whereIn('statuspayment', [OrderStatus::PAY_DELETED, OrderStatus::PAY_CANCELED, OrderStatus::PAY_REFUSED])->count(),
             'today' => $since($now->copy()->startOfDay()),
             'week' => $since($now->copy()->subDays(6)->startOfDay()),
             'month' => $since($now->copy()->startOfMonth()),

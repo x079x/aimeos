@@ -4,13 +4,14 @@
 @php
     $d = (int) $order->statusdelivery; $p = (int) $order->statuspayment;
     $flow = [[-1, 'جديد'], [1, 'قيد الانتظار'], [2, 'قيد التجهيز'], [3, 'تم الإرسال'], [4, 'تم التسليم']];
-    $position = $d === -1 ? 0 : ($d >= 1 && $d <= 4 ? $d : null);
+    $position = \App\Support\OrderStatus::isCanceled($p) ? null : ($d === -1 ? 0 : ($d >= 1 && $d <= 4 ? $d : null));
     $address = collect($addresses)->firstWhere('type', 'delivery') ?? collect($addresses)->first();
     $phone = $address ? trim((string) ($address->mobile ?: $address->telephone)) : '';
     $intl = preg_replace('/\D+/', '', $phone);
     if ($intl !== '' && str_starts_with($intl, '0')) { $intl = '970'.substr($intl, 1); }
     $delivery = collect($services)->firstWhere('type', 'delivery');
-    $badge = \App\Support\OrderStatus::isNew($d, $p) ? 'new' : ([1 => 'pending', 2 => 'progress', 3 => 'dispatched', 4 => 'delivered'][$d] ?? 'bad');
+    $badge = \App\Support\OrderStatus::badge($d, $p);
+    $canceled = \App\Support\OrderStatus::isCanceled($p);
 @endphp
 <a class="back" href="{{ route('mawkeb.orders') }}">الطلبات</a>
 <div class="page-head">
@@ -34,9 +35,9 @@
             @endforeach
         </div>
     @else
-        <div class="notice bad" style="margin:0"><span><b>{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</b>هذا الطلب خرج من مسار التوصيل العادي.</span></div>
+        <div class="notice bad" style="margin:0"><span><b>{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</b>{{ $canceled ? 'هذا الطلب ملغي وأعيدت كمياته إلى المخزون.' : 'هذا الطلب خرج من مسار التوصيل العادي.' }}</span></div>
     @endif
-    @if(\App\Support\OrderStatus::isOperational($d, $p))
+    @if(\App\Support\OrderStatus::isOperational($d, $p) && !$canceled)
         <form class="toolbar" style="margin:18px 0 0;padding-top:16px;border-top:1px dashed var(--line)" method="post" action="{{ route('mawkeb.orders.delivery', $order->id) }}">@csrf @method('PATCH')
             <input type="hidden" name="previous" value="{{ $d }}">
             <label for="delivery" style="margin:0">تغيير الحالة إلى</label>
@@ -133,6 +134,23 @@
             </section>
         @endif
         <section class="panel">
+            <h2>ملاحظات وسجل الطلب</h2>
+            <form method="post" action="{{ route('mawkeb.orders.notes', ['id' => $order->id]) }}" style="margin:12px 0 14px">@csrf
+                <label class="sr" for="note-body">ملاحظة جديدة</label>
+                <textarea id="note-body" name="body" maxlength="1000" rows="2" placeholder="ملاحظة داخلية، لا يراها الزبون" style="min-height:70px"></textarea>
+                <button class="btn small dark" type="submit" style="margin-top:8px">إضافة ملاحظة</button>
+            </form>
+            @if(count($notes))
+                <ul class="timeline">
+                    @foreach($notes as $note)
+                        <li><span class="num muted">{{ \Illuminate\Support\Carbon::parse($note->created_at)->format('m/d H:i') }}</span> @if($note->kind !== 'note')<b>{{ $note->body }}</b>@else{{ $note->body }}@endif</li>
+                    @endforeach
+                </ul>
+            @else
+                <p class="muted" style="margin:0;font-size:14px">لا توجد ملاحظات بعد.</p>
+            @endif
+        </section>
+        <section class="panel">
             <h2>الدفع</h2>
             <dl class="kv" style="margin-top:10px">
                 <dt>الطريقة</dt><dd>الدفع عند الاستلام</dd>
@@ -140,6 +158,18 @@
                 @if($order->invoiceno)<dt>الفاتورة</dt><dd class="ltr">{{ $order->invoiceno }}</dd>@endif
             </dl>
         </section>
+        @if(!$canceled && $d < 3 && \App\Support\OrderStatus::isOperational($d, $p))
+            <details class="panel">
+                <summary style="cursor:pointer;font-weight:800;color:var(--bad)">إلغاء الطلب</summary>
+                <form method="post" action="{{ route('mawkeb.orders.cancel', ['id' => $order->id]) }}" style="margin-top:12px">@csrf
+                    <p class="sub">تُعاد الكميات إلى المخزون ويخرج الطلب من قائمة الشحن. لا يمكن التراجع.</p>
+                    @error('cancel')<p class="error">{{ $message }}</p>@enderror
+                    <label for="reason">سبب الإلغاء <span class="muted">(اختياري)</span></label>
+                    <input id="reason" name="reason" maxlength="300" placeholder="مثلاً: الزبون لا يرد">
+                    <button class="btn small" type="submit" style="margin-top:10px;background:var(--bad)">تأكيد الإلغاء</button>
+                </form>
+            </details>
+        @endif
     </div>
 </div>
 @endsection

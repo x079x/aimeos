@@ -295,11 +295,19 @@ class MawkebMerchantController extends Controller
         $context = app('aimeos.context')->get(false);
         $manager->begin();
         try {
-            if ($file = $request->file('image')) {
-                $mediaManager = \Aimeos\MShop::create($context, 'media');
+            foreach ((array) $request->input('remove_media', []) as $listId) {
+                $listItem = $item->getListItems('media', null, null, false)->get((string) $listId);
+                if ($listItem && $listItem->getSiteId() === (string) $site->siteid) {
+                    $item->deleteListItem('media', $listItem);
+                }
+            }
+            $files = array_filter(array_merge([$request->file('image')], (array) $request->file('images', [])));
+            $mediaManager = \Aimeos\MShop::create($context, 'media');
+            $position = $item->getListItems('media', null, null, false)->count();
+            foreach (array_slice($files, 0, 8) as $file) {
                 $upload = new \GuzzleHttp\Psr7\UploadedFile($file->getRealPath(), $file->getSize(), UPLOAD_ERR_OK, $file->hashName(), $file->getMimeType());
-                $media = $mediaManager->upload($mediaManager->create()->setType('default')->setDomain('product'), $upload);
-                $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1);
+                $media = $mediaManager->upload($mediaManager->create()->setType('default')->setDomain('product')->setLabel($item->getLabel()), $upload);
+                $link = \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1)->setPosition($position++);
                 $item->addListItem('media', $link, $media);
             }
             if ($categoryId = $request->input('category')) {
@@ -332,6 +340,75 @@ class MawkebMerchantController extends Controller
         $context->cache()->deleteByTags(['product', 'product-'.$item->getId(), 'catalog']);
     }
 
+    public function bulkProducts(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'action' => ['required', 'in:publish,hide,delete'],
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+        ], ['ids.required' => 'اختر منتجاً واحداً على الأقل.']);
+        $ids = DB::table('mshop_product')->where('siteid', $site->siteid)->whereIn('id', $data['ids'])->pluck('id')->map(fn ($v) => (string) $v)->all();
+        abort_unless(count($ids) === count(array_unique($data['ids'])), 404);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'index');
+        $manager->begin();
+        try {
+            if ($data['action'] === 'delete') {
+                $manager->delete($ids);
+            } else {
+                // Load every indexed domain: the index manager rebuilds the storefront index from them.
+                $domains = ['attribute', 'catalog', 'media', 'price', 'product', 'product/property', 'supplier', 'text', 'stock'];
+                foreach ($manager->search($manager->filter()->add('product.id', '==', $ids)->slice(0, 100), $domains) as $item) {
+                    abort_unless($item->getSiteId() === (string) $site->siteid, 403);
+                    $manager->save($item->setStatus($data['action'] === 'publish' ? 1 : 0));
+                }
+            }
+            $manager->commit();
+        } catch (\Throwable $error) {
+            $manager->rollback();
+            throw $error;
+        }
+        $context->cache()->deleteByTags(array_merge(['product', 'catalog'], array_map(fn ($id) => 'product-'.$id, $ids)));
+        $done = ['publish' => 'تم نشر', 'hide' => 'تم إخفاء', 'delete' => 'تم حذف'][$data['action']];
+        return redirect()->route('mawkeb.products')->with('success', $done.' '.count($ids).' منتج.');
+    }
+
+    public function duplicateProduct(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
+        $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
+        $manager = \Aimeos\MShop::create($context, 'index');
+        $source = $manager->get($id, ['price', 'text', 'media', 'catalog', 'stock']);
+        abort_unless($source->getSiteId() === (string) $site->siteid, 403);
+        do { $code = 'P-'.strtoupper(\Illuminate\Support\Str::random(6)); }
+        while (DB::table('mshop_product')->where('siteid', $site->siteid)->where('code', $code)->exists());
+        $lists = \Aimeos\MShop::create($context, 'product/lists');
+        $copy = $manager->create()->setType($source->getType())->setCode($code)->setLabel(mb_substr($source->getLabel().' (نسخة)', 0, 255))->setStatus(0);
+        foreach (['price', 'text'] as $domain) {
+            foreach ($source->getListItems($domain, null, null, false) as $listItem) {
+                if ($ref = $listItem->getRefItem()) {
+                    $copy->addListItem($domain, $lists->create()->setType($listItem->getType())->setPosition($listItem->getPosition())->setStatus($listItem->getStatus()), (clone $ref)->setId(null));
+                }
+            }
+        }
+        foreach (['media', 'catalog'] as $domain) { // shared references, no file duplication
+            foreach ($source->getListItems($domain, null, null, false) as $listItem) {
+                if ($ref = $listItem->getRefItem()) {
+                    $copy->addListItem($domain, $lists->create()->setType($listItem->getType())->setPosition($listItem->getPosition())->setStatus($listItem->getStatus()), $ref);
+                }
+            }
+        }
+        foreach ($source->getStockItems() as $stock) {
+            $copy->addStockItem(\Aimeos\MShop::create($context, 'stock')->create()->setType($stock->getType())->setStockLevel($stock->getStockLevel()));
+        }
+        $copy = $manager->save($copy);
+        return redirect()->route('mawkeb.products.edit', ['id' => $copy->getId()])->with('success', 'تم إنشاء نسخة كمسودة. عدّل ما تريد ثم انشرها.');
+    }
+
     public function createProduct(Request $request)
     {
         $site = $this->site($request);
@@ -354,7 +431,11 @@ class MawkebMerchantController extends Controller
             'price'=>['required','numeric','min:0','max:999999','decimal:0,2'],
             'stock'=>['required','integer','min:0','max:1000000'],
             'description'=>['nullable','string','max:10000'],
-            'image' => ['nullable','image','mimes:jpeg,png','max:2048','dimensions:max_width=4000,max_height=4000'],
+            'image' => ['nullable','image','mimes:jpeg,png,webp','max:4096','dimensions:max_width=5000,max_height=5000'],
+            'images' => ['nullable','array','max:8'],
+            'images.*' => ['image','mimes:jpeg,png,webp','max:4096','dimensions:max_width=5000,max_height=5000'],
+            'remove_media' => ['nullable','array'],
+            'remove_media.*' => ['integer'],
             'category' => ['nullable','integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)->where('status',1)],
             'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
@@ -391,10 +472,18 @@ class MawkebMerchantController extends Controller
         $categories = $this->categories($site);
         $originalPrice = $price !== null && (float) $prices->first()->getRebate() > 0
             ? number_format((float) $price + (float) $prices->first()->getRebate(), 2, '.', '') : null;
-        $image = $this->productExtras([(int) $id], (string) $site->siteid)[(int) $id]['image'] ?? null;
+        $image = null;
+        $gallery = [];
+        $mediaItem = \Aimeos\MShop::create($context,'product')->get($id,['media']);
+        foreach ($mediaItem->getListItems('media', null, null, false) as $listId => $listItem) {
+            if (($ref = $listItem->getRefItem()) && $listItem->getSiteId() === (string) $site->siteid) {
+                $path = $ref->getPreview(240) ?: $ref->getUrl();
+                $gallery[$listId] = \App\Support\StoreBrand::mediaUrl($path);
+            }
+        }
         $currentCategory = $item->getListItems('catalog', 'default', null, false)->first()?->getRefId();
         $active = 'products';
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','currentCategory','active'));
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategory','active'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -406,7 +495,11 @@ class MawkebMerchantController extends Controller
             'price' => ['nullable','numeric','min:0','max:999999','decimal:0,2'],
             'stock' => ['nullable','integer','min:0','max:1000000'],
             'description'=>['nullable','string','max:10000'],
-            'image' => ['nullable','image','mimes:jpeg,png','max:2048','dimensions:max_width=4000,max_height=4000'],
+            'image' => ['nullable','image','mimes:jpeg,png,webp','max:4096','dimensions:max_width=5000,max_height=5000'],
+            'images' => ['nullable','array','max:8'],
+            'images.*' => ['image','mimes:jpeg,png,webp','max:4096','dimensions:max_width=5000,max_height=5000'],
+            'remove_media' => ['nullable','array'],
+            'remove_media.*' => ['integer'],
             'category' => ['nullable','integer', \Illuminate\Validation\Rule::exists('mshop_catalog','id')->where('siteid',$site->siteid)->where('status',1)],
             'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
@@ -456,7 +549,9 @@ class MawkebMerchantController extends Controller
         try { $codAmount = \App\Support\ShipmentDraft::codAmount($order, $services); } catch (\DomainException $e) {}
         $shipment = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments') ? \App\Logistics\ShipmentOutbox::forOrder((string)$site->siteid, $order->id) : null;
         $shipmentEvents = $shipment ? \App\Logistics\ShipmentOutbox::events((string)$site->siteid, (int)$shipment->id) : collect();
-        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents') + ['states' => OrderStatus::DELIVERY_LABELS, 'active' => 'orders'])->header('Cache-Control','private, no-store');
+        $notes = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_order_notes')
+            ? DB::table('mawkeb_order_notes')->where('siteid', $site->siteid)->where('order_id', $order->id)->orderByDesc('id')->limit(50)->get() : collect();
+        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents','notes') + ['states' => OrderStatus::DELIVERY_LABELS, 'active' => 'orders'])->header('Cache-Control','private, no-store');
     }
 
     public function queueShipment(Request $request, string $id)
@@ -519,8 +614,52 @@ class MawkebMerchantController extends Controller
             || !OrderStatus::canMerchantSet($order->getStatusDelivery(), $order->getStatusPayment(), (int) $data['delivery'])) {
             return back()->withErrors(['delivery' => 'تغيرت حالة الطلب أو لم يكتمل. راجع الحالة الحالية.']);
         }
+        $from = $order->getStatusDelivery();
         $manager->save($order->setStatusDelivery((int) $data['delivery']));
-        return back()->with('success', 'تم تحديث حالة التوصيل.');
+        $this->note($site, (int) $id, $request, 'status', 'تغيير الحالة من «'.OrderStatus::deliveryLabel($from, $order->getStatusPayment()).'» إلى «'.OrderStatus::DELIVERY_LABELS[(int) $data['delivery']].'»');
+        return back()->with('success', 'تم تحديث حالة الطلب.');
+    }
+
+    private function note(object $site, int $orderId, Request $request, string $kind, string $body): void
+    {
+        DB::table('mawkeb_order_notes')->insert([
+            'siteid' => (string) $site->siteid, 'order_id' => $orderId, 'user_id' => $request->user()->getKey(),
+            'kind' => $kind, 'body' => $body, 'created_at' => now(),
+        ]);
+    }
+
+    public function addNote(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['body' => ['required', 'string', 'max:1000']], ['body.required' => 'اكتب الملاحظة.']);
+        abort_unless(DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
+        $this->note($site, (int) $id, $request, 'note', trim(strip_tags($data['body'])));
+        return back()->with('success', 'تمت إضافة الملاحظة.');
+    }
+
+    public function cancelOrder(Request $request, string $id)
+    {
+        $site = $this->site($request);
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:300']]);
+        abort_unless(DB::table('mshop_order')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
+        $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'order');
+        $order = $manager->get($id, ['order/product']);
+        abort_unless($order->getSiteId() === (string) $site->siteid, 403);
+        if (OrderStatus::isCanceled($order->getStatusPayment()) || $order->getStatusDelivery() >= OrderStatus::DELIVERY_DISPATCHED) {
+            return back()->withErrors(['cancel' => 'لا يمكن إلغاء طلب تم إرساله أو ملغي مسبقاً.']);
+        }
+        $shipment = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments') ? \App\Logistics\ShipmentOutbox::forOrder((string) $site->siteid, $id) : null;
+        if ($shipment && in_array($shipment->state, [\App\Logistics\ShipmentState::SUBMITTED, \App\Logistics\ShipmentState::SYNCHRONIZED], true)) {
+            return back()->withErrors(['cancel' => 'الشحنة مسجلة لدى شركة التوصيل. ألغها مع موكب أولاً.']);
+        }
+        $order = $manager->save($order->setStatusPayment(OrderStatus::PAY_CANCELED));
+        $manager->update($order); // releases the reserved stock
+        if ($shipment) {
+            DB::table('mawkeb_shipments')->where('id', $shipment->id)->whereNotIn('state', ['submitted', 'synchronized'])
+                ->update(['state' => \App\Logistics\ShipmentState::FAILED, 'last_error' => 'الطلب ملغي من التاجر', 'updated_at' => now()]);
+        }
+        $this->note($site, (int) $id, $request, 'cancel', 'تم إلغاء الطلب'.(!empty($data['reason']) ? ': '.trim(strip_tags($data['reason'])) : '').'، وأعيدت الكميات إلى المخزون.');
+        return back()->with('success', 'تم إلغاء الطلب وإعادة الكميات إلى المخزون.');
     }
 
     public function orders(Request $request)
@@ -547,15 +686,18 @@ class MawkebMerchantController extends Controller
         }
         $query->where(OrderStatus::scope('mshop_order'));
         $filters = $request->validate([
-            'delivery' => ['nullable', 'in:new,1,2,3,4,5,6,7'],
+            'delivery' => ['nullable', 'in:new,canceled,1,2,3,4,5,6,7'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
         ]);
         $status = $filters['delivery'] ?? null;
-        if ($status === OrderStatus::FILTER_NEW) {
-            $query->where('statusdelivery', OrderStatus::DELIVERY_UNFINISHED);
+        $canceled = [OrderStatus::PAY_DELETED, OrderStatus::PAY_CANCELED, OrderStatus::PAY_REFUSED];
+        if ($status === 'canceled') {
+            $query->whereIn('statuspayment', $canceled);
+        } elseif ($status === OrderStatus::FILTER_NEW) {
+            $query->where('statusdelivery', OrderStatus::DELIVERY_UNFINISHED)->whereNotIn('statuspayment', $canceled);
         } elseif ($status !== null) {
-            $query->where('statusdelivery', (int) $status);
+            $query->where('statusdelivery', (int) $status)->whereNotIn('statuspayment', $canceled);
         }
         if (!empty($filters['from'])) {
             $query->where('ctime', '>=', $filters['from'].' 00:00:00');
@@ -565,28 +707,38 @@ class MawkebMerchantController extends Controller
         }
         $columns = ['id', 'invoiceno', 'ctime', 'price', 'costs', 'currencyid', 'statuspayment', 'statusdelivery'];
         if ($request->query('format') === 'csv') {
-            return response()->streamDownload(function () use ($query, $columns) {
+            $siteId = (string) $site->siteid;
+            return response()->streamDownload(function () use ($query, $columns, $siteId) {
                 $out = fopen('php://output', 'w');
                 fwrite($out, chr(239).chr(187).chr(191));
-                fputcsv($out, ['رقم الطلب', 'رقم الفاتورة', 'التاريخ', 'السعر', 'التكاليف', 'العملة', 'حالة الدفع', 'حالة التوصيل'], ',', '"', '');
-                foreach ($query->select($columns)->lazyByIdDesc(500) as $order) {
-                    $values = [];
-                    foreach ($columns as $column) {
-                        $value = (string) $order->$column;
-                        if ($column === 'invoiceno' && preg_match('/^([[:space:]]*[=+@-]|[[:cntrl:]])/', $value)) {
-                            $value = "'".$value;
-                        }
-                        $values[] = $value;
-                    }
-                    fputcsv($out, $values, ',', '"', '');
+                fputcsv($out, ['رقم الطلب', 'التاريخ', 'الزبون', 'الهاتف', 'المنطقة', 'المدينة', 'العنوان', 'المنتجات', 'قيمة المنتجات', 'التوصيل', 'المبلغ عند الاستلام', 'الحالة', 'ملاحظة الزبون'], ',', '"', '');
+                $safe = fn ($v) => preg_match('/^([[:space:]]*[=+@-]|[[:cntrl:]])/', (string) $v) ? "'".$v : (string) $v;
+                foreach ($query->select(array_merge($columns, ['comment']))->lazyByIdDesc(200) as $order) {
+                    $addr = DB::table('mshop_order_address')->where('siteid', $siteId)->where('parentid', $order->id)
+                        ->orderByRaw("case when type = 'delivery' then 0 else 1 end")->first();
+                    $items = DB::table('mshop_order_product')->where('siteid', $siteId)->where('parentid', $order->id)->orderBy('pos')
+                        ->get(['name', 'quantity'])->map(fn ($p) => $p->name.' × '.rtrim(rtrim(number_format((float) $p->quantity, 2, '.', ''), '0'), '.'))->implode('، ');
+                    $zone = $addr ? (\App\Support\Storefront::REGIONS[\App\Support\DeliveryRegion::code($addr->countryid, $addr->state) ?? '']['label'] ?? $addr->state) : '';
+                    fputcsv($out, array_map($safe, [
+                        $order->id, $order->ctime,
+                        $addr ? trim($addr->firstname.' '.$addr->lastname) : '', $addr ? ($addr->mobile ?: $addr->telephone) : '',
+                        $zone, $addr->city ?? '', $addr ? trim($addr->address1.' '.$addr->address2) : '', $items,
+                        $order->price, $order->costs, number_format((float) $order->price + (float) $order->costs, 2, '.', ''),
+                        OrderStatus::deliveryLabel((int) $order->statusdelivery, (int) $order->statuspayment), $order->comment,
+                    ]), ',', '"', '');
                 }
                 fclose($out);
-            }, 'mawkeb-orders.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+            }, 'mawkeb-orders-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
         }
         $rows = $query->orderByDesc('id')->paginate(25, $columns)->withQueryString();
         $customers = $this->orderCustomers($rows->pluck('id')->all(), (string) $site->siteid);
-        $tabs = DB::table('mshop_order')->where('siteid', $site->siteid)->where(OrderStatus::scope('mshop_order'))
-            ->selectRaw('statusdelivery, count(*) as total')->groupBy('statusdelivery')->pluck('total', 'statusdelivery');
+        $tabRows = DB::table('mshop_order')->where('siteid', $site->siteid)->where(OrderStatus::scope('mshop_order'))
+            ->selectRaw('statusdelivery, statuspayment, count(*) as total')->groupBy('statusdelivery', 'statuspayment')->get();
+        $tabs = collect();
+        foreach ($tabRows as $row) {
+            $key = OrderStatus::isCanceled((int) $row->statuspayment) ? 'canceled' : (string) $row->statusdelivery;
+            $tabs[$key] = ($tabs[$key] ?? 0) + (int) $row->total;
+        }
         return response()->view('mawkeb.orders', ['site'=>$site,'rows'=>$rows,'q'=>$q,'customers'=>$customers,'tabs'=>$tabs,'status'=>$status,'active'=>'orders',
             'states'=>[OrderStatus::FILTER_NEW=>'طلب جديد'] + OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
     }

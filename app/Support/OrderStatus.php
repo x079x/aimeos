@@ -70,7 +70,8 @@ final class OrderStatus
         if ($delivery >= self::DELIVERY_PENDING) {
             return true;
         }
-        return $delivery === self::DELIVERY_UNFINISHED && $payment >= self::PAY_PENDING;
+        // Placed orders, including ones the merchant cancelled after they were placed.
+        return $delivery === self::DELIVERY_UNFINISHED && ($payment >= self::PAY_PENDING || $payment === self::PAY_CANCELED);
     }
 
     /** True if placed but not yet picked up by the Aimeos delivery job. */
@@ -79,8 +80,19 @@ final class OrderStatus
         return $delivery === self::DELIVERY_UNFINISHED && $payment >= self::PAY_PENDING;
     }
 
+    /** CSS badge key for an order. */
+    public static function badge(int $delivery, int $payment): string
+    {
+        if (self::isCanceled($payment)) { return 'draft'; }
+        if (self::isNew($delivery, $payment)) { return 'new'; }
+        return [1 => 'pending', 2 => 'progress', 3 => 'dispatched', 4 => 'delivered'][$delivery] ?? 'bad';
+    }
+
     public static function deliveryLabel(int $delivery, int $payment): string
     {
+        if (self::isCanceled($payment)) {
+            return 'ملغي';
+        }
         if (self::isNew($delivery, $payment)) {
             return 'طلب جديد';
         }
@@ -92,10 +104,15 @@ final class OrderStatus
         return self::PAYMENT_LABELS[$payment] ?? 'غير معروف';
     }
 
+    public static function isCanceled(int $payment): bool
+    {
+        return in_array($payment, [self::PAY_DELETED, self::PAY_CANCELED, self::PAY_REFUSED], true);
+    }
+
     /** Statuses a merchant may manually move an operational order into. */
     public static function canMerchantSet(int $from, int $payment, int $to): bool
     {
-        return self::isOperational($from, $payment) && isset(self::DELIVERY_LABELS[$to]);
+        return self::isOperational($from, $payment) && !self::isCanceled($payment) && isset(self::DELIVERY_LABELS[$to]);
     }
 
     /**
@@ -108,7 +125,8 @@ final class OrderStatus
             $query->where($table.'.statusdelivery', '>=', self::DELIVERY_PENDING)
                 ->orWhere(function ($new) use ($table) {
                     $new->where($table.'.statusdelivery', self::DELIVERY_UNFINISHED)
-                        ->where($table.'.statuspayment', '>=', self::PAY_PENDING);
+                        ->where(fn ($pay) => $pay->where($table.'.statuspayment', '>=', self::PAY_PENDING)
+                            ->orWhere($table.'.statuspayment', self::PAY_CANCELED));
                 });
         };
     }

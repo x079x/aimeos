@@ -20,12 +20,20 @@
     </form>
 
     @if($rows->count())
+        <form id="bulk" method="post" action="{{ route('mawkeb.products.bulk') }}">@csrf
+        <div class="bulkbar" id="bulkbar" hidden>
+            <b><span id="bulk-count">0</span> محدد</b>
+            <select name="action" aria-label="الإجراء" style="width:auto;min-height:38px"><option value="publish">نشر</option><option value="hide">إخفاء (مسودة)</option><option value="delete">حذف نهائي</option></select>
+            <button class="btn small dark" type="submit">تطبيق</button>
+        </div>
+        </form>
         <table class="table cards">
-            <thead><tr><th>المنتج</th><th>السعر</th><th>المخزون</th><th>الحالة</th><th class="end"><span class="sr">إجراء</span></th></tr></thead>
+            <thead><tr><th style="width:36px"><input type="checkbox" id="check-all" aria-label="تحديد الكل"></th><th>المنتج</th><th>السعر</th><th>المخزون</th><th>الحالة</th><th class="end"><span class="sr">إجراء</span></th></tr></thead>
             <tbody>
             @foreach($rows as $row)
                 @php($x = $extras[$row->id] ?? [])
                 <tr>
+                    <td><input type="checkbox" name="ids[]" value="{{ $row->id }}" form="bulk" class="row-check" aria-label="تحديد {{ $row->label }}"></td>
                     <td class="wide">
                         <a class="prod" href="{{ route('mawkeb.products.edit', ['id' => $row->id]) }}">
                             @if(!empty($x['image']))<img class="thumb" src="{{ $x['image'] }}" alt="" loading="lazy">@else<span class="thumb">@include('mawkeb.partials.icon', ['name' => 'image'])</span>@endif
@@ -66,3 +74,18 @@
     @endif
 </section>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var bar = document.getElementById('bulkbar'); if (!bar) return;
+    var checks = document.querySelectorAll('.row-check'), all = document.getElementById('check-all'), count = document.getElementById('bulk-count');
+    function sync() { var n = document.querySelectorAll('.row-check:checked').length; count.textContent = n; bar.hidden = n === 0; }
+    checks.forEach(function (c) { c.addEventListener('change', sync); });
+    all.addEventListener('change', function () { checks.forEach(function (c) { c.checked = all.checked; }); sync(); });
+    document.getElementById('bulk').addEventListener('submit', function (e) {
+        if (this.action.value === 'delete' && !confirm('حذف المنتجات المحددة نهائياً؟')) e.preventDefault();
+    });
+})();
+</script>
+@endpush

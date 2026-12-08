@@ -16,15 +16,23 @@
                 @if($editing && !$descriptionEditable)<p class="help">لهذا المنتج أكثر من وصف، لذلك لا يمكن تعديله من هنا.</p>@endif
             </div>
             <div class="field">
-                <span class="label">صورة المنتج</span>
+                <span class="label">صور المنتج</span>
+                @if(!empty($gallery))
+                    <div class="gallery-edit">
+                        @foreach($gallery as $listId => $url)
+                            <label class="gimg"><img src="{{ $url }}" alt=""><span><input type="checkbox" name="remove_media[]" value="{{ $listId }}"> حذف</span></label>
+                        @endforeach
+                    </div>
+                @endif
                 <div class="dropzone">
-                    @if(!empty($image))<img src="{{ $image }}" alt="الصورة الحالية" id="image-preview">@else<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="" id="image-preview" hidden>@endif
+                    <div id="image-previews" class="gallery-edit" style="margin:0"></div>
                     <div>
-                        <input id="image" name="image" type="file" accept="image/jpeg,image/png" aria-describedby="image-help">
-                        <p class="help" id="image-help">JPG أو PNG حتى ٢ ميغابايت. @if($editing && !empty($image))الصورة الجديدة تُضاف بجانب الحالية.@endif</p>
+                        <input id="images" name="images[]" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="image-help">
+                        <p class="help" id="image-help">حتى 8 صور، JPG أو PNG أو WebP، 4 ميغابايت للصورة. الصورة الأولى هي الرئيسية.</p>
                     </div>
                 </div>
-                @error('image')<p class="error">{{ $message }}</p>@enderror
+                @error('images')<p class="error">{{ $message }}</p>@enderror
+                @error('images.*')<p class="error">{{ $message }}</p>@enderror
             </div>
         </section>
 
@@ -98,6 +106,14 @@
         </section>
         @if($editing)
             <section class="panel">
+                <h2>إجراءات</h2>
+                <p class="sub">أنشئ نسخة لمنتج مشابه، أو احذف المنتج نهائياً.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn small ghost" type="submit" form="duplicate-form">نسخ المنتج</button>
+                    <button class="btn small ghost" type="submit" form="delete-form" style="color:var(--bad)">حذف</button>
+                </div>
+            </section>
+            <section class="panel">
                 <h2>في المتجر</h2>
                 <p class="sub">شاهد المنتج كما يراه الزبون.</p>
                 <a class="link" target="_blank" rel="noopener" href="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $site->code]) }}">فتح المتجر</a>
@@ -108,12 +124,14 @@
 @push('scripts')
 <script>
 (function () {
-    var input = document.getElementById('image'), preview = document.getElementById('image-preview');
-    if (!input || !preview) return;
+    var input = document.getElementById('images'), box = document.getElementById('image-previews');
+    if (!input || !box) return;
     input.addEventListener('change', function () {
-        var file = input.files && input.files[0];
-        if (!file) return;
-        preview.src = URL.createObjectURL(file); preview.hidden = false;
+        box.innerHTML = '';
+        Array.prototype.slice.call(input.files || [], 0, 8).forEach(function (file) {
+            var img = document.createElement('img'); img.src = URL.createObjectURL(file); img.alt = '';
+            var wrap = document.createElement('span'); wrap.className = 'gimg'; wrap.appendChild(img); box.appendChild(wrap);
+        });
     });
 })();
 </script>
