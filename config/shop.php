@@ -311,6 +311,17 @@ return array_replace_recursive( $multiroute, $multishop + [
 	],
 
 	'mshop' => [
+        // Storefront: square crops for product cards, unpadded large images for the product page.
+        'media' => [
+            'manager' => ['previews' => [
+                'product' => [
+                    ['maxwidth' => 240, 'maxheight' => 240, 'force-size' => 2],
+                    ['maxwidth' => 480, 'maxheight' => 480, 'force-size' => 2],
+                    ['maxwidth' => 960, 'force-size' => 0],
+                    ['maxwidth' => 1600, 'force-size' => 0],
+                ],
+            ]],
+        ],
         'service' => [
             'provider' => [
                 'delivery' => ['decorators' => ['MawkeBRegion']],

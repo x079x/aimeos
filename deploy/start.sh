@@ -27,6 +27,10 @@ done
 php artisan aimeos:setup
 php artisan mawkeb:locale
 php artisan mawkeb:repair-groups || echo 'WARNING: MawkeB group link repair failed'
+# One-time regeneration of product previews after the storefront switched to square crops.
+if [ -d /data ] && [ ! -f /data/.media-previews-v2 ]; then
+  (runuser -u www-data -- php artisan aimeos:jobs media/scale && touch /data/.media-previews-v2) || echo 'WARNING: MawkeB media rescale failed'
+fi
 if [ "${RAILWAY_ENVIRONMENT_NAME:-}" = staging ]; then
   php artisan mawkeb:demo-catalog || echo 'WARNING: Demo catalog seed failed; starting web service anyway'
 fi

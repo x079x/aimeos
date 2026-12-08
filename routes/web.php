@@ -121,6 +121,17 @@ Route::group($conf ?? [], function() {
     require __DIR__.'/auth.php';
 });
 
+// MAWKEB storefront: product page, cart and one-page Cash-on-Delivery checkout.
+Route::group($conf ?? [], function() {
+    $store = \App\Http\Controllers\StorefrontController::class;
+    Route::get('p/{id}/{slug?}', [$store, 'product'])->where('id', '[0-9]+')->name('mawkeb.store.product');
+    Route::post('cart', [$store, 'cartAdd'])->middleware('throttle:60,1')->name('mawkeb.store.cart.add');
+    Route::post('cart/update', [$store, 'cartUpdate'])->middleware('throttle:60,1')->name('mawkeb.store.cart.update');
+    Route::get('order', [$store, 'checkout'])->name('mawkeb.store.checkout');
+    Route::post('order', [$store, 'placeOrder'])->middleware('throttle:10,1')->name('mawkeb.store.order');
+    Route::get('order/thanks', [$store, 'thanks'])->name('mawkeb.store.thanks');
+});
+
 if( config( 'app.shop_multiroute' ) )
 {
     Route::group( $conf + ['middleware' => ['web']], function() {
