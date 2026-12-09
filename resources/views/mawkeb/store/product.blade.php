@@ -92,7 +92,7 @@
                             <b id="lbl-{{ $type }}">{{ $label }}</b>
                             <div class="opts" role="radiogroup" aria-labelledby="lbl-{{ $type }}">
                                 @foreach($product['options'][$type] as $o)
-                                    <label class="opt"><input type="radio" name="{{ $type }}" value="{{ $o['id'] }}" required @checked(old($type) === $o['id'] || (count($product['options'][$type]) === 1))><span>@if($o['hex'])<i style="background:{{ $o['hex'] }}"></i>@endif{{ $o['label'] }}</span></label>
+                                    <label class="opt"><input type="radio" name="{{ $type }}" value="{{ $o['id'] }}" data-label="{{ mb_strtolower($o['label']) }}" required @checked(old($type) === $o['id'] || (count($product['options'][$type]) === 1))><span>@if($o['hex'])<i style="background:{{ $o['hex'] }}"></i>@endif{{ $o['label'] }}</span></label>
                                 @endforeach
                             </div>
                             @error($type)<p class="err">{{ $message }}</p>@enderror
@@ -101,6 +101,7 @@
                 @endforeach
 
                 <div class="buy" style="margin-top:18px">
+                    @if(!empty($product['variants']))<p class="variant-left" id="variant-left" aria-live="polite" hidden></p>@endif
                     <div class="qty" data-qty>
                         <button type="button" data-step="1" aria-label="زيادة الكمية">+</button>
                         <input type="number" name="qty" id="qty" value="{{ $oldQty }}" min="1" max="{{ min(50, $product['stock'] ?? 50) ?: 1 }}" inputmode="numeric" aria-label="الكمية">
@@ -298,6 +299,34 @@
         new IntersectionObserver(function (e) { past = !e[0].isIntersecting && e[0].boundingClientRect.top < 0; sync(); }).observe(document.querySelector('.pdp h1'));
         if (box) new IntersectionObserver(function (e) { formVisible = e[0].isIntersecting; sync(); }, {threshold: 0}).observe(box);
     } else if (bar) { bar.classList.add('show'); }
+    // Stock per size/colour: grey out what is sold out for the current choice.
+    var variants = @json((object) ($product['variants'] ?? []));
+    if (Object.keys(variants).length) {
+        var picked = function (t) { var c = document.querySelector('#buy-form input[name=' + t + ']:checked'); return c ? c.dataset.label : null; };
+        var hasType = function (t) { return !!document.querySelector('#buy-form input[name=' + t + ']'); };
+        var left = function (s, c) { var k = (s || '') + '|' + (c || ''); return variants[k] === undefined ? 0 : variants[k]; };
+        var info = document.getElementById('variant-left');
+        var paint = function () {
+            ['size', 'color'].forEach(function (t) {
+                var other = t === 'size' ? 'color' : 'size', o = picked(other);
+                document.querySelectorAll('#buy-form input[name=' + t + ']').forEach(function (inp) {
+                    var me = inp.dataset.label, n = 0;
+                    if (!hasType(other)) n = t === 'size' ? left(me, '') : left('', me);
+                    else if (o !== null) n = t === 'size' ? left(me, o) : left(o, me);
+                    else Object.keys(variants).forEach(function (k) { var p = k.split('|'); if ((t === 'size' ? p[0] : p[1]) === me) n += variants[k]; });
+                    inp.closest('.opt').classList.toggle('is-out', n <= 0);
+                    inp.disabled = n <= 0 && !inp.checked;
+                });
+            });
+            var s = hasType('size') ? picked('size') : '', c = hasType('color') ? picked('color') : '';
+            if (info) {
+                if (s !== null && c !== null) { var n = left(s || '', c || ''); info.hidden = n > 5; info.textContent = n <= 0 ? 'نفد هذا الاختيار' : 'متبقي ' + n + ' فقط'; info.classList.toggle('out', n <= 0); }
+                else info.hidden = true;
+            }
+        };
+        document.querySelectorAll('#buy-form input[name=size], #buy-form input[name=color]').forEach(function (i) { i.addEventListener('change', paint); });
+        paint();
+    }
     var cd = document.querySelector('.countdown');
     if (cd) {
         var end = new Date(cd.dataset.ends).getTime();

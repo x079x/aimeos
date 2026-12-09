@@ -92,6 +92,23 @@ class StorefrontController extends Controller
     }
 
     /** Validates size/colour choices against the product's own config attributes. */
+    /** Per size/colour stock check. Returns field => message when the combination is short. */
+    private function variantShortage(array $product, array $config, int $qty, int $inBasket = 0): array
+    {
+        if (empty($product['variants'])) { return []; }
+        $labels = ['size' => '', 'color' => ''];
+        foreach (['size', 'color'] as $type) {
+            foreach ($product['options'][$type] ?? [] as $o) {
+                if (isset($config[$o['id']])) { $labels[$type] = $o['label']; }
+            }
+        }
+        $left = $product['variants'][\App\Support\VariantStock::key($labels['size'], $labels['color'])] ?? 0;
+        if ($left >= $qty + $inBasket) { return []; }
+        $what = trim($labels['size'].' '.$labels['color']);
+        $msg = $left - $inBasket <= 0 ? 'نفد '.$what.' من المخزون. اختر مقاساً أو لوناً آخر.' : 'المتوفر من '.$what.' '.($left - $inBasket).' فقط.';
+        return [!empty($product['options']['size']) ? 'size' : 'color' => $msg];
+    }
+
     private function chosenOptions(array $product, Request $request): array
     {
         $config = [];
@@ -128,6 +145,15 @@ class StorefrontController extends Controller
                 return $this->fail($request, $productUrl, $e->errors() + ['cart' => 'اختر المقاس واللون أولاً.']);
             }
             return redirect($productUrl.'#order')->withErrors(['cart' => 'اختر المقاس واللون أولاً.']);
+        }
+        $inBasket = 0;
+        foreach (Storefront::basket()->getProducts() as $line) {
+            $same = (string) $line->getProductId() === (string) $product['id'];
+            foreach ($line->getAttributeItems('config') as $a) { if (!isset($config[(string) $a->getAttributeId()])) { $same = false; } }
+            if ($same) { $inBasket += (int) $line->getQuantity(); }
+        }
+        if ($short = $this->variantShortage($product, $config, (int) ($data['qty'] ?? 1), $inBasket)) {
+            return $this->fail($request, $productUrl, $short + ['cart' => reset($short)]);
         }
         try {
             \Aimeos\Controller\Frontend::create(Storefront::context(), 'basket')
@@ -205,6 +231,9 @@ class StorefrontController extends Controller
         } catch (\Illuminate\Validation\ValidationException $e) {
             $errors = $e->errors();
         }
+        if (!$errors) {
+            $errors += $this->variantShortage($product, $config, (int) $qty);
+        }
         if (!$request->filled('website')) {
             $errors += $this->customerValidator($request)->errors()->toArray();
         }
@@ -278,6 +307,7 @@ class StorefrontController extends Controller
             $basketCntl->get()->setChannel('web')->setComment(trim(strip_tags((string) ($data['notes'] ?? ''))));
             $order = $basketCntl->store();
             \App\Support\OrderRisk::record($siteId, (int) $order->getId(), $phone);
+            \App\Support\VariantStock::take($siteId, (int) $order->getId());
             $services->process($order, $cod->getId(), [
                 'payment.url-success' => route('mawkeb.store.thanks', $params),
                 'payment.url-self' => $backUrl,

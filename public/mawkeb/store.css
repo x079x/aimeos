@@ -533,3 +533,7 @@ details.acc p,details.info p{white-space:pre-line;color:var(--ink-2);padding:0 0
   .summary{position:sticky;top:calc(var(--hdr) + 20px)}
   .wa-float{bottom:24px;left:24px}
 }
+.opt.is-out span{opacity:.45;text-decoration:line-through;cursor:not-allowed}
+.opt.is-out:has(input:checked) span{opacity:1;text-decoration:none}
+.variant-left{margin:14px 0 0;font-size:13.5px;font-weight:700;color:#a15c07}
+.variant-left.out{color:var(--bad)}

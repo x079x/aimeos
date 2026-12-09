@@ -518,3 +518,11 @@ button.store-switch{width:100%;background:none;font:inherit;color:inherit;cursor
 .risk-box.medium{background:var(--warn-wash);color:#6b450a}
 .risk-box.none{background:var(--ok-wash);color:#125a3a}
 .risk-box ul{margin:6px 0 0;padding-inline-start:18px}
+/* Variant stock grid */
+.variants{margin-top:18px;padding-top:16px;border-top:1px dashed var(--line)}
+.vgrid-wrap{margin-top:14px;overflow-x:auto}
+.vgrid{border-collapse:separate;border-spacing:6px;min-width:100%}
+.vgrid th{font-size:12.5px;font-weight:600;color:var(--ink-2);text-align:center;padding:2px 4px;white-space:nowrap}
+.vgrid tbody th{text-align:right}
+.vgrid td input{width:84px;min-height:36px;text-align:center;padding:4px 6px}
+input.is-computed{background:var(--bg);color:var(--ink-2)}

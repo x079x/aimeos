@@ -358,11 +358,19 @@ class MawkebMerchantController extends Controller
             } elseif ($root && $item->getListItems('catalog', 'default', null, false)->isEmpty()) {
                 $item->addListItem('catalog', \Aimeos\MShop::create($context, 'product/lists')->create()->setType('default')->setStatus(1), $catalog->get((string) $root));
             }
+            $variantPlan = null;
             if ($request->has('options_form')) {
-                \App\Support\ProductOptions::sync($context, $item, (string) $site->siteid, [
-                    'size' => \App\Support\ProductOptions::parseList($request->input('sizes')),
-                    'color' => \App\Support\ProductOptions::parseList($request->input('colors')),
-                ]);
+                $sizes = \App\Support\ProductOptions::parseList($request->input('sizes'));
+                $colors = \App\Support\ProductOptions::parseList($request->input('colors'));
+                \App\Support\ProductOptions::sync($context, $item, (string) $site->siteid, ['size' => $sizes, 'color' => $colors]);
+                $tracked = $request->boolean('track_variants') && ($sizes || $colors);
+                $variantPlan = [$tracked ? $sizes : [], $tracked ? $colors : [], (array) $request->input('variant_stock', [])];
+                if ($tracked) {
+                    $total = 0;
+                    foreach (($sizes ?: ['']) as $i => $_) { foreach (($colors ?: ['']) as $j => $_c) { $total += max(0, (int) ($variantPlan[2][$i][$j] ?? 0)); } }
+                    $stocks = $item->getStockItems('default')->filter(fn ($st) => $st->getSiteId() === (string) $site->siteid);
+                    if ($stocks->count() === 1) { $item->addStockItem($stocks->first()->setStockLevel($total)); }
+                }
                 $tiers = [];
                 foreach ((array) $request->input('tiers', []) as $tier) {
                     $qty = (int) ($tier['qty'] ?? 0); $total = $tier['total'] ?? null;
@@ -378,6 +386,9 @@ class MawkebMerchantController extends Controller
             }
             $item = $manager->save($item);
             $manager->commit();
+            if ($variantPlan !== null) {
+                \App\Support\VariantStock::save((string) $site->siteid, $item->getId(), $variantPlan[0], $variantPlan[1], $variantPlan[2]);
+            }
         } catch (\Throwable $error) {
             $manager->rollback();
             throw $error;
@@ -582,6 +593,10 @@ class MawkebMerchantController extends Controller
             'tiers.*.total' => ['nullable','numeric','min:0.01','max:999999'],
             'offer_ends' => ['nullable','date','after:now'],
             'badge' => ['nullable','string','max:24'],
+            'track_variants' => ['nullable','in:0,1'],
+            'variant_stock' => ['nullable','array','max:20'],
+            'variant_stock.*' => ['array','max:20'],
+            'variant_stock.*.*' => ['nullable','integer','min:0','max:1000000'],
             'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
         $context = app('aimeos.context')->get(false);
@@ -634,7 +649,8 @@ class MawkebMerchantController extends Controller
         $offerEnds = $mk['offer_ends'] ?? null;
         $badge = $mk['badge'] ?? '';
         $active = 'products';
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active'));
+        $variants = \App\Support\VariantStock::forProduct((string) $site->siteid, (int) $id);
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active','variants'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -660,6 +676,10 @@ class MawkebMerchantController extends Controller
             'tiers.*.total' => ['nullable','numeric','min:0.01','max:999999'],
             'offer_ends' => ['nullable','date','after:now'],
             'badge' => ['nullable','string','max:24'],
+            'track_variants' => ['nullable','in:0,1'],
+            'variant_stock' => ['nullable','array','max:20'],
+            'variant_stock.*' => ['array','max:20'],
+            'variant_stock.*.*' => ['nullable','integer','min:0','max:1000000'],
             'original_price' => ['nullable','numeric','decimal:0,2','gte:price','max:999999'],
         ]);
         abort_unless(DB::table('mshop_product')->where('siteid', $site->siteid)->where('id', $id)->exists(), 404);
@@ -817,6 +837,7 @@ class MawkebMerchantController extends Controller
         }
         $order = $manager->save($order->setStatusPayment(OrderStatus::PAY_CANCELED));
         $manager->update($order); // releases the reserved stock
+        \App\Support\VariantStock::release((string) $site->siteid, (int) $order->getId());
         if ($shipment) {
             DB::table('mawkeb_shipments')->where('id', $shipment->id)->whereNotIn('state', ['submitted', 'synchronized'])
                 ->update(['state' => \App\Logistics\ShipmentState::FAILED, 'last_error' => 'الطلب ملغي من التاجر', 'updated_at' => now()]);

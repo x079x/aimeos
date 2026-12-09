@@ -91,6 +91,12 @@
                     @endforeach
                 </div>
             </div>
+            @php($variantRows = $variants ?? [])
+            <div class="variants" data-variants='@json((object) $variantRows)'>
+                <input type="hidden" name="track_variants" value="0">
+                <label class="switch"><input type="checkbox" name="track_variants" value="1" @checked(old('track_variants', count($variantRows) ? '1' : '0') === '1')><span>مخزون منفصل لكل مقاس ولون<span class="meta" style="display:block;font-weight:400;color:var(--ink-3);font-size:12.5px">مثلاً: عندك 3 من M أسود و0 من L أبيض. الزبون لا يستطيع طلب ما نفد.</span></span></label>
+                <div class="vgrid-wrap" hidden><table class="vgrid"><thead></thead><tbody></tbody></table><p class="help">المجموع يصبح «الكمية المتوفرة» للمنتج تلقائياً.</p></div>
+            </div>
         </section>
 
         <section class="panel">
@@ -174,6 +180,36 @@
     </div>
 </div>
 @push('scripts')
+<script>
+(function () {
+    var box = document.querySelector('.variants'); if (!box) return;
+    var toggle = box.querySelector('input[type=checkbox]'), wrap = box.querySelector('.vgrid-wrap'), head = box.querySelector('thead'), body = box.querySelector('tbody');
+    var sizes = document.getElementById('sizes'), colors = document.getElementById('colors'), stock = document.getElementById('stock');
+    var saved = JSON.parse(box.dataset.variants || '{}'), typed = {};
+    var list = function (el) { var seen = {}; return el.value.split(/[,،\n]+/).map(function (v) { return v.trim(); }).filter(function (v) { var k = v.toLowerCase(); if (!v || seen[k]) return false; seen[k] = 1; return true; }).slice(0, 20); };
+    var key = function (s, c) { return (s || '').toLowerCase() + '|' + (c || '').toLowerCase(); };
+    function sum() { var t = 0; body.querySelectorAll('input').forEach(function (i) { t += Math.max(0, parseInt(i.value || '0', 10) || 0); }); if (stock && toggle.checked) stock.value = t; }
+    function render() {
+        body.querySelectorAll('input').forEach(function (i) { typed[i.dataset.key] = i.value; });
+        var S = list(sizes), C = list(colors), on = toggle.checked && (S.length || C.length);
+        wrap.hidden = !on; if (stock) { stock.readOnly = !!on; stock.classList.toggle('is-computed', !!on); }
+        if (!on) return;
+        var s = S.length ? S : [''], c = C.length ? C : [''];
+        head.innerHTML = '<tr><th></th>' + c.map(function (x) { return '<th>' + (x || 'الكمية') + '</th>'; }).join('') + '</tr>';
+        body.innerHTML = s.map(function (sz, i) {
+            return '<tr><th>' + (sz || 'الكمية') + '</th>' + c.map(function (cl, j) {
+                var k = key(sz, cl), v = typed[k] !== undefined ? typed[k] : (saved[k] !== undefined ? saved[k] : 0);
+                return '<td><input type="number" min="0" max="1000000" inputmode="numeric" name="variant_stock[' + i + '][' + j + ']" data-key="' + k + '" value="' + v + '" aria-label="' + (sz + ' ' + cl).trim() + '"></td>';
+            }).join('') + '</tr>';
+        }).join('');
+        sum();
+    }
+    body.addEventListener('input', sum);
+    [toggle, sizes, colors].forEach(function (el) { el.addEventListener('input', render); el.addEventListener('change', render); });
+    document.querySelectorAll('.add-color').forEach(function (b) { b.addEventListener('click', function () { setTimeout(render, 0); }); });
+    render();
+})();
+</script>
 <script>
 document.querySelectorAll('.add-color').forEach(function (b) {
     b.addEventListener('click', function () {

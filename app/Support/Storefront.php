@@ -75,6 +75,7 @@ final class Storefront
             }
         }
         ksort($card['tiers']);
+        $card['variants'] = VariantStock::forProduct(self::site()->getSiteId(), $card['id']);
         $card['reviews'] = self::reviews($card['id']);
         $card['categories'] = $item->getRefItems('catalog')->map(fn ($c) => ['id' => (string) $c->getId(), 'label' => $c->getLabel(), 'level' => $c->getLevel()])
             ->filter(fn ($c) => $c['level'] > 0)->values()->all();
