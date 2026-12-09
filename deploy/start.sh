@@ -57,6 +57,8 @@ if [ "${MAWKEB_ORDER_WORKER:-1}" = 1 ]; then
         || echo 'WARNING: MawkeB order job run failed'
       runuser -u www-data -- timeout 300 php artisan mawkeb:shipments \
         || echo 'WARNING: MawkeB shipment outbox run failed'
+      runuser -u www-data -- timeout 60 php artisan mawkeb:notify \
+        || echo 'WARNING: MawkeB notification run failed'
       sleep "${MAWKEB_JOB_INTERVAL:-60}"
     done
   ) &

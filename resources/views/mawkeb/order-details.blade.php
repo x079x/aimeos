@@ -20,6 +20,8 @@
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="badge {{ $badge }}" style="font-size:15px;padding:6px 14px">{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</span>
+        @if(!$canceled && $d < \App\Support\OrderStatus::DELIVERY_DISPATCHED)<a class="btn ghost small" data-needs="orders.manage" href="{{ route('mawkeb.orders.edit', $order->id) }}">@include('mawkeb.partials.icon', ['name' => 'edit'])تعديل</a>@endif
+        @if(\App\Support\Phone::normalize($phone))<a class="btn ghost small" href="{{ route('mawkeb.customers.show', \App\Support\Phone::normalize($phone)) }}">@include('mawkeb.partials.icon', ['name' => 'user'])ملف الزبون</a>@endif
         <a class="btn ghost small" href="{{ route('mawkeb.orders.print', ['id' => $order->id]) }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'print'])طباعة</a>
     </div>
 </div>

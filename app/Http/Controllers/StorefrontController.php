@@ -95,38 +95,12 @@ class StorefrontController extends Controller
     /** Per size/colour stock check. Returns field => message when the combination is short. */
     private function variantShortage(array $product, array $config, int $qty, int $inBasket = 0): array
     {
-        if (empty($product['variants'])) { return []; }
-        $labels = ['size' => '', 'color' => ''];
-        foreach (['size', 'color'] as $type) {
-            foreach ($product['options'][$type] ?? [] as $o) {
-                if (isset($config[$o['id']])) { $labels[$type] = $o['label']; }
-            }
-        }
-        $left = $product['variants'][\App\Support\VariantStock::key($labels['size'], $labels['color'])] ?? 0;
-        if ($left >= $qty + $inBasket) { return []; }
-        $what = trim($labels['size'].' '.$labels['color']);
-        $msg = $left - $inBasket <= 0 ? 'نفد '.$what.' من المخزون. اختر مقاساً أو لوناً آخر.' : 'المتوفر من '.$what.' '.($left - $inBasket).' فقط.';
-        return [!empty($product['options']['size']) ? 'size' : 'color' => $msg];
+        return \App\Support\OrderPlacer::shortage($product, $config, $qty, $inBasket);
     }
 
     private function chosenOptions(array $product, Request $request): array
     {
-        $config = [];
-        $missing = [];
-        foreach (['size' => 'المقاس', 'color' => 'اللون'] as $type => $label) {
-            $values = $product['options'][$type] ?? [];
-            if (!$values) { continue; }
-            $match = collect($values)->firstWhere('id', (string) $request->input($type, ''));
-            if (!$match) {
-                $missing[$type] = 'اختر '.$label.'.';
-                continue;
-            }
-            $config[$match['id']] = 1;
-        }
-        if (!empty($missing)) {
-            throw \Illuminate\Validation\ValidationException::withMessages($missing);
-        }
-        return $config;
+        return \App\Support\OrderPlacer::options($product, $request->all());
     }
 
     public function cartAdd(Request $request, string $locale, string $site)
@@ -279,7 +253,6 @@ class StorefrontController extends Controller
         $data = $validator->validated();
         $zones = Storefront::zones();
         $zone = isset($zones[$data['region']]) ? $data['region'] : null;
-        [, $country, $state] = \App\Support\DeliveryZones::AREAS[$zone ? $zones[$zone]['area'] : 'westbank'];
         $cod = Storefront::codService();
         $fail = fn (string $msg, string $field = 'checkout') => $this->fail($request, $backUrl, [$field => $msg], true);
         if (!$zone || !isset($zones[$zone])) {
@@ -297,43 +270,18 @@ class StorefrontController extends Controller
         if ($limit > 0 && \App\Support\OrderRisk::recentCount($siteId, $phone) >= $limit) {
             return $fail('وصلنا عدد كبير من الطلبات من هذا الرقم خلال آخر ساعة. تواصل مع المتجر إذا أردت طلباً إضافياً.');
         }
-        $parts = preg_split('/\s+/u', trim($data['name']), 2);
-        $context = Storefront::context();
-        $basketCntl = \Aimeos\Controller\Frontend::create($context, 'basket');
-        if (!count($basketCntl->get()->getProducts())) {
-            return $fail('سلتك فارغة.');
-        }
         try {
-            $services = \Aimeos\Controller\Frontend::create($context, 'service');
-            $basketCntl->deleteAddress('payment')->deleteAddress('delivery')
-                ->addAddress('payment', [
-                    'order.address.firstname' => $parts[0], 'order.address.lastname' => $parts[1] ?? '',
-                    'order.address.mobile' => $phone, 'order.address.countryid' => $country, 'order.address.state' => $state,
-                    'order.address.city' => $data['city'], 'order.address.address1' => $data['address'], 'order.address.languageid' => 'ar',
-                ])
-                ->deleteService('delivery')->deleteService('payment')
-                ->addService((clone $services)->uses(['price'])->get($zones[$zone]['id']))
-                ->addService($cod);
-            $basketCntl->get()->setChannel('web')->setComment(trim(strip_tags((string) ($data['notes'] ?? ''))));
-            $order = $basketCntl->store();
-            \App\Support\OrderRisk::record($siteId, (int) $order->getId(), $phone);
-            \App\Support\VariantStock::take($siteId, (int) $order->getId());
-            \Illuminate\Support\Facades\DB::table('mawkeb_leads')->where('siteid', $siteId)
-                ->where(fn ($q) => $q->where('session_key', hash('sha256', $request->session()->getId()))->orWhere('phone', $phone))
-                ->whereNull('order_id')->update(['order_id' => (int) $order->getId(), 'updated_at' => now()]);
-            $services->process($order, $cod->getId(), [
-                'payment.url-success' => route('mawkeb.store.thanks', $params),
-                'payment.url-self' => $backUrl,
-                'payment.url-update' => route('mawkeb.store.thanks', $params),
-            ], []);
-            $basketCntl->clear()->save();
-        } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\Controller\Frontend\Exception $e) {
-            report($e);
-            return $fail('تعذّر إتمام الطلب: '.($e->getCode() === 400 ? 'منطقة التوصيل غير متاحة لهذا العنوان.' : 'تحقق من توفر الكميات وحاول مرة أخرى.'));
-        } catch (\Aimeos\MShop\Exception $e) {
-            report($e);
-            return $fail('تعذّر إتمام الطلب. تحقق من توفر الكميات وحاول مرة أخرى.');
+            $order = \App\Support\OrderPlacer::place(
+                ['name' => $data['name'], 'phone' => $phone, 'city' => $data['city'], 'address' => $data['address'], 'notes' => $data['notes'] ?? null],
+                $zone, ['success' => route('mawkeb.store.thanks', $params), 'self' => $backUrl]
+            );
+        } catch (\DomainException $e) {
+            return $fail($e->getMessage());
         }
+        \Illuminate\Support\Facades\DB::table('mawkeb_leads')->where('siteid', $siteId)
+            ->where(fn ($q) => $q->where('session_key', hash('sha256', $request->session()->getId()))->orWhere('phone', $phone))
+            ->whereNull('order_id')->update(['order_id' => (int) $order->getId(), 'updated_at' => now()]);
+        $parts = preg_split('/\s+/u', trim($data['name']), 2);
         $request->session()->put('mawkeb_last_order', [
             'id' => (string) $order->getId(),
             'total' => (float) $order->getPrice()->getValue() + (float) $order->getPrice()->getCosts(),

@@ -120,6 +120,12 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::get('orders/{id}', [$m, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
         Route::get('orders/{id}/shipment-draft', [$m, 'shipmentDraft'])->whereNumber('id')->name('mawkeb.orders.shipment');
         Route::get('orders/{id}/print', [\App\Http\Controllers\MawkebReportsController::class, 'printOrder'])->whereNumber('id')->name('mawkeb.orders.print');
+        $o = \App\Http\Controllers\MawkebOrdersController::class;
+        Route::get('orders/poll', [$o, 'poll'])->middleware('throttle:120,1')->name('mawkeb.orders.poll');
+        Route::get('customers', [$o, 'customers'])->name('mawkeb.customers');
+        Route::get('customers/{phone}', [$o, 'customer'])->where('phone', '[0-9]{9,14}')->name('mawkeb.customers.show');
+        Route::get('notifications', [$o, 'notifications'])->name('mawkeb.notifications');
+        Route::delete('notifications/telegram/{id}', [$o, 'unlinkTelegram'])->whereNumber('id')->name('mawkeb.notifications.unlink');
     });
     Route::middleware('mawkeb.can:orders.manage')->group(function () use ($m) {
         Route::patch('orders/{id}/delivery', [$m, 'updateDelivery'])->whereNumber('id')->name('mawkeb.orders.delivery');
@@ -129,6 +135,12 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::post('orders/{id}/cancel', [$m, 'cancelOrder'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.cancel');
         Route::post('orders/{id}/confirm', [\App\Http\Controllers\MawkebProtectionController::class, 'confirm'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.orders.confirm');
         Route::post('orders/{id}/block', [\App\Http\Controllers\MawkebProtectionController::class, 'block'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.block');
+        $o = \App\Http\Controllers\MawkebOrdersController::class;
+        Route::get('orders/create', [$o, 'createOrder'])->name('mawkeb.orders.create');
+        Route::post('orders', [$o, 'storeOrder'])->middleware('throttle:30,1')->name('mawkeb.orders.store');
+        Route::get('orders/{id}/edit', [$o, 'editOrder'])->whereNumber('id')->name('mawkeb.orders.edit');
+        Route::patch('orders/{id}', [$o, 'updateOrder'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.update');
+        Route::post('customers/{phone}', [$o, 'customerUpdate'])->where('phone', '[0-9]{9,14}')->middleware('throttle:30,1')->name('mawkeb.customers.update');
     });
 
     // Catalogue
@@ -137,6 +149,7 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::get('products/{id}/edit', [$m, 'editProduct'])->whereNumber('id')->name('mawkeb.products.edit');
         Route::get('categories', [$m, 'categoriesIndex'])->name('mawkeb.categories');
         Route::get('reviews', [$m, 'reviewsIndex'])->name('mawkeb.reviews');
+        Route::get('inventory', [\App\Http\Controllers\MawkebOrdersController::class, 'inventory'])->name('mawkeb.inventory');
     });
     Route::middleware('mawkeb.can:products.manage')->group(function () use ($m) {
         Route::get('products/create', [$m, 'createProduct'])->name('mawkeb.products.create');
@@ -148,6 +161,7 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::patch('categories/{id}', [$m, 'categoriesUpdate'])->whereNumber('id')->name('mawkeb.categories.update');
         Route::delete('categories/{id}', [$m, 'categoriesDestroy'])->whereNumber('id')->name('mawkeb.categories.destroy');
         Route::post('reviews/{id}', [$m, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
+        Route::post('inventory', [\App\Http\Controllers\MawkebOrdersController::class, 'inventoryUpdate'])->middleware('throttle:30,1')->name('mawkeb.inventory.update');
     });
 
     Route::get('reports', [\App\Http\Controllers\MawkebReportsController::class, 'reports'])->middleware('mawkeb.can:reports')->name('mawkeb.reports');

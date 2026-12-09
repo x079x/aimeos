@@ -826,7 +826,7 @@ class MawkebMerchantController extends Controller
         return back()->with('success', 'تم تحديث حالة الطلب.');
     }
 
-    private function note(object $site, int $orderId, Request $request, string $kind, string $body): void
+    protected function note(object $site, int $orderId, Request $request, string $kind, string $body): void
     {
         DB::table('mawkeb_order_notes')->insert([
             'siteid' => (string) $site->siteid, 'order_id' => $orderId, 'user_id' => $request->user()->getKey(),

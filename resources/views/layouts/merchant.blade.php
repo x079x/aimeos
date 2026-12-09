@@ -11,8 +11,10 @@
         'المتجر' => array_filter([
             'dashboard' => ['الرئيسية', 'home', route('mawkeb.dashboard'), true],
             'orders' => ['الطلبات', 'cart', $can('orders.view') ? route('mawkeb.orders') : null, $can('orders.view')],
+            'customers' => ['العملاء', 'users', $can('orders.view') ? route('mawkeb.customers') : null, $can('orders.view')],
             'reports' => ['التقارير', 'chart', $can('reports') ? route('mawkeb.reports') : null, $can('reports')],
             'products' => ['المنتجات', 'box', $can('products.view') ? route('mawkeb.products') : null, $can('products.view')],
+            'inventory' => ['المخزون', 'layers', $can('products.view') ? route('mawkeb.inventory') : null, $can('products.view')],
             'categories' => ['الأقسام', 'grid', $can('products.view') ? route('mawkeb.categories') : null, $can('products.view')],
             'reviews' => ['التقييمات', 'star', $can('products.view') ? route('mawkeb.reviews') : null, $can('products.view')],
         ], fn ($i) => $i[3]),
@@ -66,7 +68,7 @@
 <title>@yield('title') | متاجر موكب</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{{ asset('mawkeb/merchant.css') }}?v=8">
+<link rel="stylesheet" href="{{ asset('mawkeb/merchant.css') }}?v=9">
 </head>
 @php($mkDenied = collect(array_keys(TeamRoles::PERMISSIONS))->reject(fn ($p) => TeamRoles::can($mkUser, $p))->values())
 <body data-denied="{{ $mkDenied->implode(' ') }}">
@@ -102,7 +104,7 @@
                     <div class="nav-group">
                         <span class="nav-label">{{ $group }}</span>
                         @foreach($items as $key => [$label, $icon, $href])
-                            <a href="{{ $href }}" @if($mkActive === $key) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon])<span>{{ $label }}</span></a>
+                            <a href="{{ $href }}" @if($mkActive === $key) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon])<span>{{ $label }}</span>@if($key === 'orders')<span class="nav-count num" data-pending hidden></span>@endif</a>
                         @endforeach
                     </div>
                 @endif
@@ -174,7 +176,7 @@
 
 <nav class="tabbar" aria-label="التنقل">
     @foreach($mkTabs as $key => [$label, $icon, $href])
-        <a href="{{ $href }}" @if($mkActive === $key || ($key === 'products' && in_array($mkActive, ['categories', 'reviews', 'coupons', 'abandoned'], true)) || ($key === 'settings' && $mkActive === 'appearance')) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ $label }}</a>
+        <a href="{{ $href }}" @if($mkActive === $key || ($key === 'products' && in_array($mkActive, ['categories', 'reviews', 'coupons', 'abandoned', 'inventory'], true)) || ($key === 'orders' && $mkActive === 'customers') || ($key === 'settings' && $mkActive === 'appearance')) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ $label }}</a>
     @endforeach
     <button type="button" data-nav-open aria-controls="nav">@include('mawkeb.partials.icon', ['name' => 'menu'])المزيد</button>
 </nav>
@@ -219,6 +221,44 @@
     });
 })();
 </script>
+@if(!$mkPlatform && $can('orders.view'))
+<div class="toast-stack" aria-live="polite" data-toasts></div>
+<script>
+// New-order alerts: polls every 30 s, shows a toast, plays a short tone (once the page was
+// touched, as browsers require) and keeps a pending-orders count next to "الطلبات".
+(function () {
+    var url = @json(route('mawkeb.orders.poll')), last = 0, base = document.title, audio, stack = document.querySelector('[data-toasts]');
+    var key = 'mk-last-order-{{ $mkSite->siteid ?? '' }}';
+    try { last = parseInt(localStorage.getItem(key) || '0', 10) || 0; } catch (e) {}
+    document.addEventListener('pointerdown', function () { if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }, {once: true});
+    function tone() {
+        if (!audio) return;
+        [0, 0.18].forEach(function (t, i) {
+            var o = audio.createOscillator(), g = audio.createGain();
+            o.frequency.value = i ? 1046 : 784; g.gain.setValueAtTime(0.0001, audio.currentTime + t);
+            g.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t + 0.16);
+            o.connect(g); g.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.17);
+        });
+    }
+    function toast(o) {
+        var a = document.createElement('a'); a.className = 'toast'; a.href = o.url;
+        a.innerHTML = '<b>طلب جديد #' + o.id + '</b><span>' + o.total + ' ₪ عند الاستلام</span>';
+        stack.appendChild(a); setTimeout(function () { a.classList.add('out'); setTimeout(function () { a.remove(); }, 400); }, 9000);
+    }
+    function poll() {
+        if (document.hidden) return;
+        fetch(url + '?after=' + last, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+            if (!d) return;
+            if (last && d.new.length) { d.new.forEach(toast); tone(); }
+            last = Math.max(last, d.latest); try { localStorage.setItem(key, String(last)); } catch (e) {}
+            document.querySelectorAll('[data-pending]').forEach(function (b) { b.hidden = !d.pending; b.textContent = d.pending; });
+            document.title = (d.pending ? '(' + d.pending + ') ' : '') + base;
+        }).catch(function () {});
+    }
+    poll(); setInterval(poll, 30000); document.addEventListener('visibilitychange', poll);
+})();
+</script>
+@endif
 @stack('scripts')
 </body>
 </html>

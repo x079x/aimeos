@@ -10,11 +10,29 @@ use Illuminate\Support\Facades\DB;
  */
 final class Storefront
 {
-    /** Checkout regions: [country, state] => label, grouped by delivery zone service code. */
+    private static ?\Aimeos\MShop\ContextIface $override = null;
 
+    /** Aimeos context of the store being shown (route {site}), or of the store chosen by forStore(). */
     public static function context(): \Aimeos\MShop\ContextIface
     {
-        return app('aimeos.context')->get();
+        return self::$override ?? app('aimeos.context')->get();
+    }
+
+    /**
+     * Binds the storefront read model to a store outside storefront routes (merchant console:
+     * manual orders, order edits). The store code must come from the server-side site lookup.
+     */
+    public static function forStore(string $code): \Aimeos\MShop\ContextIface
+    {
+        $context = app('aimeos.context')->get(false);
+        $context->setI18n(app('aimeos.i18n')->get(['ar', 'en']));
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($code, 'ar', 'ILS'));
+        return self::$override = $context;
+    }
+
+    public static function reset(): void
+    {
+        self::$override = null;
     }
 
     public static function site(): \Aimeos\MShop\Locale\Item\Site\Iface

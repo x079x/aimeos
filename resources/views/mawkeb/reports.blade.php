@@ -5,22 +5,40 @@
     $maxDaily = max(1, max(array_column($daily, 'orders') ?: [0]));
     $maxTop = max(1, (float) ($top->max('qty') ?? 0));
     $maxZone = max(1, (int) ($zones->max('orders') ?? 0));
+    $delta = function ($now, $before, bool $lowerIsBetter = false) {
+        if ($before == 0) { return $now > 0 ? ['جديد', 'up'] : null; }
+        $p = round(($now - $before) * 100 / $before);
+        if ($p == 0) { return ['كما هي', 'flat']; }
+        $good = $lowerIsBetter ? $p < 0 : $p > 0;
+        return [($p > 0 ? '▲ ' : '▼ ').abs($p).'٪', $good ? 'up' : 'down'];
+    };
+    $prevRate = fn ($a, $b) => $b > 0 ? $a * 100 / $b : 0;
 @endphp
 @section('content')
 <div class="page-head">
     <div><h1>التقارير</h1><p>أرقام حقيقية من طلبات متجرك. الطلبات الملغاة والمرتجعة لا تُحسب في المبيعات.</p></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <a class="btn ghost small" href="{{ route('mawkeb.reports', ['days' => $days, 'format' => 'csv']) }}">@include('mawkeb.partials.icon', ['name' => 'download'])تصدير</a>
     <nav class="seg" aria-label="الفترة">
         @foreach([7 => '7 أيام', 30 => '30 يوماً', 90 => '3 أشهر', 365 => 'سنة'] as $d => $label)
             <a href="{{ route('mawkeb.reports', ['days' => $d]) }}" @if($days === $d) aria-current="page" @endif><span>{{ $label }}</span></a>
         @endforeach
     </nav>
+    </div>
 </div>
 
+@php
+    $dSales = $delta($sales, $prev['sales']);
+    $dAov = $delta($validCount ? $sales / $validCount : 0, $prev['aov']);
+    $dDel = $delta($prevRate($delivered, $all), $prevRate($prev['delivered'], $prev['all']));
+    $dFail = $delta($prevRate($canceled + $returned, $all), $prevRate($prev['canceled'] + $prev['returned'], $prev['all']), true);
+    $chip = fn ($d) => $d ? '<span class="delta '.$d[1].'" title="مقارنة بالفترة السابقة">'.e($d[0]).'</span>' : '';
+@endphp
 <div class="figures">
-    <div class="figure"><div class="label">المبيعات</div><div class="value num">{{ number_format($sales, 2) }} <small>₪</small></div><div class="hint">من {{ $validCount }} طلب</div></div>
-    <div class="figure"><div class="label">متوسط قيمة الطلب</div><div class="value num">{{ $validCount ? number_format($sales / $validCount, 2) : '0' }} <small>₪</small></div><div class="hint">بدون التوصيل</div></div>
-    <div class="figure"><div class="label">نسبة التسليم</div><div class="value num">{{ $pct($delivered, $all) }}<small>٪</small></div><div class="hint">{{ $delivered }} من {{ $all }} طلب سُلّم</div></div>
-    <div class="figure"><div class="label">ملغي ومرتجع</div><div class="value num">{{ $pct($canceled + $returned, $all) }}<small>٪</small></div><div class="hint">{{ $canceled }} ملغي · {{ $returned }} مرتجع</div></div>
+    <div class="figure"><div class="label">المبيعات {!! $chip($dSales) !!}</div><div class="value num">{{ number_format($sales, 2) }} <small>₪</small></div><div class="hint">من {{ $validCount }} طلب · قبلها {{ number_format($prev['sales'], 0) }} ₪</div></div>
+    <div class="figure"><div class="label">متوسط قيمة الطلب {!! $chip($dAov) !!}</div><div class="value num">{{ $validCount ? number_format($sales / $validCount, 2) : '0' }} <small>₪</small></div><div class="hint">بدون التوصيل</div></div>
+    <div class="figure"><div class="label">نسبة التسليم {!! $chip($dDel) !!}</div><div class="value num">{{ $pct($delivered, $all) }}<small>٪</small></div><div class="hint">{{ $delivered }} من {{ $all }} طلب سُلّم</div></div>
+    <div class="figure"><div class="label">ملغي ومرتجع {!! $chip($dFail) !!}</div><div class="value num">{{ $pct($canceled + $returned, $all) }}<small>٪</small></div><div class="hint">{{ $canceled }} ملغي · {{ $returned }} مرتجع</div></div>
 </div>
 
 <div class="grid-2">

@@ -124,6 +124,9 @@ class MawkebSettingsController extends MawkebMerchantController
         if (TeamRoles::can($user, 'team')) {
             $items['team'] = ['الفريق والصلاحيات', 'أضف موظفين وحدد ما يمكنهم فعله', route('mawkeb.team')];
         }
+        if (TeamRoles::can($user, 'orders.view')) {
+            $items['notifications'] = ['إشعارات الطلبات', 'تنبيه فوري بكل طلب جديد وعلى تلغرام', route('mawkeb.notifications')];
+        }
         $items['account'] = ['حسابي', 'الاسم وكلمة المرور والجلسات', route('mawkeb.account')];
         return $items;
     }

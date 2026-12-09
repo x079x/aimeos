@@ -35,6 +35,15 @@ return [
     'contact_whatsapp' => preg_replace('/\D+/', '', (string) env('MAWKEB_CONTACT_WHATSAPP', '')),
 
     /*
+    | Telegram bot for new-order messages to merchants (free). Empty token = feature off.
+    | Create the bot with @BotFather and set both values in the environment only.
+    */
+    'telegram' => [
+        'token' => env('MAWKEB_TELEGRAM_BOT_TOKEN', ''),
+        'username' => ltrim((string) env('MAWKEB_TELEGRAM_BOT_USERNAME', ''), '@'),
+    ],
+
+    /*
     | Shipment integration. "none" until official carrier documentation and
     | credentials are provided; "mock" is for isolated tests only.
     */

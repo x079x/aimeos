@@ -133,3 +133,20 @@ Artisan::command('mawkeb:platform-admins', function () {
         $this->info('MAWKEB platform admin granted: user '.$user->id);
     }
 })->purpose('Grant platform admin rights to verified users listed in MAWKEB_PLATFORM_ADMINS');
+
+Artisan::command('mawkeb:notify', function () {
+    if (!\App\Support\Notifier::enabled()) {
+        $this->line('Telegram notifications are off (no bot token).');
+        return 0;
+    }
+    try {
+        $linked = \App\Support\Notifier::collectLinks();
+        [$sent, $failed] = \App\Support\Notifier::sendPending();
+        $this->line("Telegram: linked={$linked} sent={$sent} failed={$failed}");
+    } catch (\Throwable $e) {
+        report($e);
+        $this->error('Telegram run failed: '.$e->getMessage());
+        return 1;
+    }
+    return 0;
+})->purpose('Link merchant Telegram chats and send queued new-order messages');

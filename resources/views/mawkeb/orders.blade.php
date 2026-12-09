@@ -9,7 +9,10 @@
 @endphp
 <div class="page-head">
     <div><h1>الطلبات</h1><p>كل طلب يصل من متجرك يظهر هنا فوراً، ويمكنك متابعته حتى التسليم.</p></div>
-    <a class="btn ghost" href="{{ request()->fullUrlWithQuery(['format' => 'csv']) }}">@include('mawkeb.partials.icon', ['name' => 'download'])تصدير Excel (CSV)</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn ghost" href="{{ request()->fullUrlWithQuery(['format' => 'csv']) }}">@include('mawkeb.partials.icon', ['name' => 'download'])تصدير Excel (CSV)</a>
+        <a class="btn" data-needs="orders.manage" href="{{ route('mawkeb.orders.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])طلب يدوي</a>
+    </div>
 </div>
 
 @if($errors->any())<div class="notice bad" role="alert"><span>{{ $errors->first() }}</span></div>@endif
