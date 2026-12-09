@@ -587,3 +587,4 @@ input.is-computed{background:var(--bg);color:var(--ink-2)}
 .delta.down{background:var(--bad-wash);color:var(--bad)}
 .delta.flat{background:var(--line-2);color:var(--ink-3)}
 [data-info].is-bad{color:var(--bad)}
+.back svg{width:16px;height:16px}

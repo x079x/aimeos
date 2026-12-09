@@ -285,7 +285,7 @@ class MawkebOrdersController extends MawkebMerchantController
         $lines = [];
         foreach ($order->getProducts() as $pos => $p) {
             if ($p->getProductCode() === Coupons::REBATE_CODE) { continue; }
-            $lines[] = ['pos' => $pos, 'name' => $p->getName(), 'qty' => (int) $p->getQuantity(), 'price' => (float) $p->getPrice()->getValue(),
+            $lines[] = ['pos' => (string) $p->getId(), 'name' => $p->getName(), 'qty' => (int) $p->getQuantity(), 'price' => (float) $p->getPrice()->getValue(),
                 'options' => $p->getAttributeItems('config')->map(fn ($a) => $a->getName())->values()->all()];
         }
         $addr = map($order->getAddress('payment'))->first();
@@ -317,15 +317,16 @@ class MawkebOrdersController extends MawkebMerchantController
         if (!isset($zones[$data['zone']])) {
             return back()->withInput()->withErrors(['zone' => 'اختر منطقة توصيل فعّالة.']);
         }
+        // keep[<order product id>] = new quantity (0 removes the line)
         $keep = array_map('intval', (array) ($data['keep'] ?? []));
         $remaining = 0;
-        foreach ($order->getProducts() as $pos => $p) {
-            if ($p->getProductCode() !== Coupons::REBATE_CODE) { $remaining += $keep[$pos] ?? (int) $p->getQuantity(); }
+        foreach ($order->getProducts() as $p) {
+            if ($p->getProductCode() !== Coupons::REBATE_CODE) { $remaining += $keep[(string) $p->getId()] ?? (int) $p->getQuantity(); }
         }
         if ($remaining + count($data['lines'] ?? []) === 0) {
             return back()->withInput()->withErrors(['lines' => 'الطلب يجب أن يحتوي منتجاً واحداً على الأقل. لإلغائه استخدم زر «إلغاء الطلب».']);
         }
-        $restock = $request->boolean('restock', true);
+        $restock = $request->boolean('restock'); // the form sends it checked by default
 
         // 1. give the current quantities back, then check the new ones against real stock
         $manager->unblock($order);
@@ -342,11 +343,22 @@ class MawkebOrdersController extends MawkebMerchantController
                 $added = $basket->get()->getProducts()->all();
                 $basket->clear()->save();
             }
+            $removed = [];
+            $next = (int) $order->getProducts()->max(fn ($p) => (int) $p->getPosition()) + 1;
             foreach ($order->getProducts()->reverse() as $pos => $p) {
-                if ($p->getProductCode() === Coupons::REBATE_CODE || !array_key_exists($pos, $keep)) { continue; }
-                $keep[$pos] > 0 ? $p->setQuantity($keep[$pos]) : $order->deleteProduct($pos);
+                $key = (string) $p->getId();
+                if ($p->getProductCode() === Coupons::REBATE_CODE || !array_key_exists($key, $keep)) { continue; }
+                if ($keep[$key] > 0) { $p->setQuantity($keep[$key]); continue; }
+                if ($p->getId()) { $removed[] = $p->getId(); }
+                $order->deleteProduct($pos);
             }
-            foreach ($added as $p) { $order->addProduct((clone $p)->setId(null)); }
+            $sig = fn ($p) => $p->getProductId().'|'.$p->getAttributeItems('config')->map(fn ($a) => (string) $a->getAttributeId())->sort()->join(',');
+            foreach ($added as $p) {
+                $same = $order->getProducts()->find(fn ($o) => $o->getProductCode() !== Coupons::REBATE_CODE && $sig($o) === $sig($p));
+                // new lines go after every old position: a removed row keeps its position until it is deleted
+                if ($same) { $same->setQuantity($same->getQuantity() + $p->getQuantity()); continue; }
+                $order->addProduct((clone $p)->setId(null)->setPosition($next++));
+            }
             $this->checkStock($siteId, $order);
 
             $current = map($order->getService('delivery'))->first();
@@ -354,9 +366,12 @@ class MawkebOrdersController extends MawkebMerchantController
                 // built directly: the region decorator would reject a basket without the new address
                 $svc = \Aimeos\Controller\Frontend::create(Storefront::context(), 'service')->uses(['price', 'media'])->get($zones[$data['zone']]['id']);
                 $fee = \Aimeos\MShop::create(Storefront::context(), 'price')->create()->setCurrencyId('ILS')->setCosts(number_format($zones[$data['zone']]['fee'], 2, '.', ''));
-                $service = \Aimeos\MShop::create(Storefront::context(), 'order/service')->create()->copyFrom($svc)->setPrice($fee);
-                $order->deleteService('delivery');
-                $order->addService((clone $service)->setId(null), 'delivery');
+                if ($current) {
+                    // update the existing row in place (a delete + insert collides on the unique position key)
+                    $current->setCode($svc->getCode())->setName($svc->getName())->setServiceId((string) $svc->getId())->setPrice($fee);
+                } else {
+                    $order->addService(\Aimeos\MShop::create(Storefront::context(), 'order/service')->create()->copyFrom($svc)->setPrice($fee), 'delivery');
+                }
                 [, $country, $state] = \App\Support\DeliveryZones::AREAS[$zones[$data['zone']]['area']];
             }
             $parts = preg_split('/\s+/u', trim($data['name']), 2);
@@ -366,7 +381,11 @@ class MawkebOrdersController extends MawkebMerchantController
                 if (isset($country)) { $addr->setCountryId($country)->setState($state); }
             }
             $order->setComment(trim(strip_tags((string) ($data['notes'] ?? ''))));
+            $order->getPrice()->setModified(); // quantity/fee changes on existing rows do not flag the total
+            $order->setModified();
             $order = $manager->save($order);
+            // Aimeos keeps rows of products taken out of a saved order: delete them explicitly
+            if ($removed) { \Aimeos\MShop::create(Storefront::context(), 'order/product')->delete($removed); }
         } catch (\Throwable $e) {
             // put the original reservation back exactly as it was
             $fresh = $manager->get($id, ['order/product']);
