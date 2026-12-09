@@ -72,7 +72,7 @@ Route::get('/merchant/dashboard', function (\Illuminate\Http\Request $request) {
     if ($verified && $hasSite) {
         $counts = \App\Support\MerchantMetrics::forSite((string) $site->siteid);
         $services = \Illuminate\Support\Facades\DB::table('mshop_service')->where('siteid', (string) $site->siteid)
-            ->where('status', 1)->whereIn('code', ['mawkeb-cod', 'mawkeb-westbank', 'mawkeb-jerusalem', 'mawkeb-interior'])->pluck('code')->all();
+            ->where('status', 1)->where('code', 'like', 'mawkeb-%')->pluck('code')->all();
         $setup['cod'] = in_array('mawkeb-cod', $services, true);
         $setup['delivery'] = count(array_diff($services, ['mawkeb-cod'])) > 0;
         $setup['product'] = $counts['products'] > 0;

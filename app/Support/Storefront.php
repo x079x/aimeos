@@ -11,16 +11,6 @@ use Illuminate\Support\Facades\DB;
 final class Storefront
 {
     /** Checkout regions: [country, state] => label, grouped by delivery zone service code. */
-    public const REGIONS = [
-        'mawkeb-westbank' => ['label' => 'الضفة الغربية', 'states' => [
-            'PS:JEN' => 'جنين', 'PS:TUB' => 'طوباس', 'PS:TUL' => 'طولكرم', 'PS:NAB' => 'نابلس', 'PS:QAL' => 'قلقيلية',
-            'PS:SAL' => 'سلفيت', 'PS:RAM' => 'رام الله والبيرة', 'PS:JER' => 'أريحا والأغوار', 'PS:BET' => 'بيت لحم', 'PS:HEB' => 'الخليل',
-        ]],
-        'mawkeb-jerusalem' => ['label' => 'القدس', 'states' => ['PS:JRS' => 'القدس']],
-        'mawkeb-interior' => ['label' => 'الداخل', 'states' => [
-            'IL:NORTH' => 'الشمال', 'IL:HAIFA' => 'حيفا', 'IL:CENTER' => 'المركز', 'IL:TELAVIV' => 'تل أبيب – يافا', 'IL:SOUTH' => 'الجنوب',
-        ]],
-    ];
 
     public static function context(): \Aimeos\MShop\ContextIface
     {
@@ -183,17 +173,19 @@ final class Storefront
     }
 
     /** Active delivery zones of the current store with their fee. */
+    /** Active delivery zones of the current store: code => [id, label, fee, area]. */
     public static function zones(): array
     {
         $cntl = \Aimeos\Controller\Frontend::create(self::context(), 'service')->uses(['price'])->type('delivery');
         $zones = [];
-        foreach ($cntl->search() as $service) {
-            if (!isset(self::REGIONS[$service->getCode()])) { continue; }
+        foreach ($cntl->sort('service.position')->slice(0, 200)->search() as $service) {
+            if (!DeliveryZones::isZoneCode($service->getCode())) { continue; }
             $price = $service->getRefItems('price', 'default', 'default')->first();
             $zones[$service->getCode()] = [
                 'id' => (string) $service->getId(),
-                'label' => self::REGIONS[$service->getCode()]['label'],
+                'label' => $service->getLabel(),
                 'fee' => $price ? (float) $price->getCosts() + (float) $price->getValue() : 0.0,
+                'area' => DeliveryZones::area($service),
             ];
         }
         return $zones;

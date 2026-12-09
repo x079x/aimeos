@@ -36,86 +36,79 @@ class MawkebMerchantController extends Controller
     }
 
 
-    private const SERVICES = [
-        'mawkeb-cod' => ['payment', 'PostPay', 'الدفع عند الاستلام'],
-        'mawkeb-westbank' => ['delivery', 'Standard', 'الضفة الغربية'],
-        'mawkeb-jerusalem' => ['delivery', 'Standard', 'القدس'],
-        'mawkeb-interior' => ['delivery', 'Standard', 'الداخل'],
-    ];
-
-    private function services($manager, string $siteId)
-    {
-        $filter = $manager->filter()
-            ->add('service.siteid', '==', $siteId)
-            ->add('service.code', '==', array_keys(self::SERVICES));
-        $items = [];
-        foreach ($manager->search($filter, ['price']) as $item) {
-            $items[$item->getCode()] = $item;
-        }
-        return $items;
-    }
-
     public function updateServices(Request $request)
     {
         $site = $this->site($request);
-        $rules = [];
-        foreach (self::SERVICES as $code => [$type]) {
-            $rules["enabled.$code"] = ['sometimes', 'in:1'];
-            if ($type === 'delivery') {
-                $rules["fee.$code"] = ["required_if:enabled.$code,1", 'nullable', 'numeric', 'decimal:0,2', 'between:0,999999'];
+        $siteId = (string) $site->siteid;
+        $data = $request->validate([
+            'cod' => ['nullable', 'in:1'],
+            'zones' => ['nullable', 'array', 'max:'.\App\Support\DeliveryZones::MAX],
+            'zones.*.code' => ['nullable', 'string', 'max:40', 'regex:/^mawkeb-[a-z0-9-]+$/'],
+            'zones.*.name' => ['required', 'string', 'max:60'],
+            'zones.*.area' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\DeliveryZones::AREAS))],
+            'zones.*.fee' => ['required', 'numeric', 'decimal:0,2', 'between:0,9999'],
+            'zones.*.active' => ['nullable', 'in:1'],
+            'remove' => ['nullable', 'array'],
+            'remove.*' => ['string', 'max:40'],
+        ], [
+            'zones.*.name.required' => 'اكتب اسم المنطقة.', 'zones.*.name.max' => 'اسم المنطقة طويل.',
+            'zones.*.fee.required' => 'اكتب سعر التوصيل.', 'zones.*.fee.numeric' => 'السعر رقم فقط.', 'zones.*.fee.between' => 'السعر بين 0 و 9999.',
+            'zones.*.area.required' => 'اختر المنطقة الرئيسية.',
+        ]);
+        $rows = array_values($data['zones'] ?? []);
+        $names = array_map(fn ($r) => mb_strtolower(trim($r['name'])), $rows);
+        foreach (array_count_values($names) as $name => $n) {
+            if ($n > 1) {
+                $i = array_search($name, $names, true);
+                throw \Illuminate\Validation\ValidationException::withMessages(["zones.$i.name" => 'اسم المنطقة مكرر.']);
             }
         }
-        $data = $request->validate($rules);
+        if (!empty($data['cod']) && !collect($rows)->contains(fn ($r) => !empty($r['active']))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['zones' => 'فعّل منطقة توصيل واحدة على الأقل ليستطيع الزبائن الطلب.']);
+        }
         $context = app('aimeos.context')->get(false);
+        $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'service');
         $manager->begin();
         try {
-            $existing = $this->services($manager, (string) $site->siteid);
-            foreach (self::SERVICES as $code => [$type, $provider, $label]) {
-                $active = isset($data['enabled'][$code]);
-                $item = $existing[$code] ?? null;
-                if (!$active && !$item) {
-                    continue;
-                }
-                $item ??= $manager->create()->setCode($code)->setType($type)->setProvider($provider)->setLabel($label);
-                $item->setStatus($active ? 1 : 0);
-                if ($active) {
-                    $prices = $item->getRefItems('price', 'default', 'default', false);
-                    $price = $prices->first();
-                    abort_if($prices->count() > 1 || ($price && ($price->getSiteId() !== (string) $site->siteid || $price->getCurrencyId() !== 'ILS')), 409);
-                    $link = $price ? $item->getListItem('price', 'default', $price->getId(), false)
-                        : \Aimeos\MShop::create($context, 'service/lists')->create()->setType('default');
-                    $price ??= \Aimeos\MShop::create($context, 'price')->create()->setType('default')->setDomain('service')->setCurrencyId('ILS')->setQuantity(1);
-                    $item->addListItem('price', $link, $price->setValue('0.00')->setCosts($data['fee'][$code] ?? '0.00'));
-                }
-                $manager->save($item);
+            $existing = \App\Support\DeliveryZones::items($manager, $siteId);
+            foreach ($rows as $i => $row) {
+                $code = $row['code'] ?? null;
+                $item = $code && isset($existing[$code]) ? $existing[$code]
+                    : $manager->create()->setCode(\App\Support\DeliveryZones::newCode())->setType('delivery')->setProvider('Standard');
+                $manager->save(\App\Support\DeliveryZones::fill($context, $item, $siteId, trim(strip_tags($row['name'])), $row['area'], (string) $row['fee'], !empty($row['active']), $i));
             }
-            if (!empty($data['enabled'])) {
-                // Keep the shopper's explicit choices when checkout replaces a service.
-                $plugins = \Aimeos\MShop::create($context, 'plugin');
-                $filter = $plugins->filter()->add('plugin.siteid', '==', $site->siteid)
-                    ->add('plugin.type', '==', 'order')->add('plugin.provider', '==', 'Autofill');
-                foreach ($plugins->search($filter) as $plugin) {
-                    $config = $plugin->getConfig();
-                    $config['delivery'] = $config['payment'] = $config['orderservice'] = 0;
-                    $plugins->save($plugin->setConfig($config));
-                }
+            foreach ((array) ($data['remove'] ?? []) as $code) {
+                if (isset($existing[$code])) { $manager->delete($existing[$code]->getId()); }
             }
+            $filter = $manager->filter()->add('service.siteid', '==', $siteId)->add('service.code', '==', 'mawkeb-cod');
+            $cod = $manager->search($filter)->first() ?? $manager->create()->setCode('mawkeb-cod')->setType('payment')->setProvider('PostPay')->setLabel('الدفع عند الاستلام');
+            $manager->save($cod->setStatus(!empty($data['cod']) ? 1 : 0));
+            \App\Support\DeliveryZones::keepChoices($context, $siteId);
             $manager->commit();
         } catch (\Throwable $error) {
             $manager->rollback();
             throw $error;
         }
         $context->cache()->deleteByTags(['service']);
-        return redirect()->route('mawkeb.settings')->with('success', 'تم حفظ خيارات الدفع والتوصيل.');
+        return redirect()->route('mawkeb.settings')->with('success', 'تم حفظ مناطق التوصيل والأسعار.');
     }
 
     public function settings(Request $request)
     {
         $site = $this->site($request);
-        $manager = \Aimeos\MShop::create(app('aimeos.context')->get(false), 'service');
-        $services = $this->services($manager, (string) $site->siteid);
-        return view('mawkeb.settings', ['site' => $site, 'services' => $services, 'options' => self::SERVICES, 'active' => 'settings', 'settingsTab' => 'delivery']);
+        $context = app('aimeos.context')->get(false);
+        $manager = \Aimeos\MShop::create($context, 'service');
+        $zones = [];
+        foreach (\App\Support\DeliveryZones::items($manager, (string) $site->siteid) as $code => $item) {
+            $zones[] = ['code' => $code, 'name' => $item->getLabel(), 'area' => \App\Support\DeliveryZones::area($item),
+                'fee' => rtrim(rtrim(number_format(\App\Support\DeliveryZones::fee($item), 2, '.', ''), '0'), '.'), 'active' => $item->getStatus() > 0];
+        }
+        $filter = $manager->filter()->add('service.siteid', '==', (string) $site->siteid)->add('service.code', '==', 'mawkeb-cod');
+        $cod = $manager->search($filter)->first();
+        return view('mawkeb.settings', ['site' => $site, 'zones' => $zones, 'codOn' => $cod && $cod->getStatus() > 0,
+            'areas' => \App\Support\DeliveryZones::AREAS, 'defaults' => \App\Support\DeliveryZones::DEFAULTS,
+            'active' => 'settings', 'settingsTab' => 'delivery']);
     }
 
     public function updateSettings(Request $request)
@@ -889,7 +882,7 @@ class MawkebMerchantController extends Controller
                             $opts = DB::table('mshop_order_product_attr')->where('siteid', $siteId)->where('parentid', $p->id)->where('type', 'config')->pluck('name')->implode('/');
                             return $p->name.($opts !== '' ? ' ('.$opts.')' : '').' × '.rtrim(rtrim(number_format((float) $p->quantity, 2, '.', ''), '0'), '.');
                         })->implode('، ');
-                    $zone = $addr ? (\App\Support\Storefront::REGIONS[\App\Support\DeliveryRegion::code($addr->countryid, $addr->state) ?? '']['label'] ?? $addr->state) : '';
+                    $zone = (string) DB::table('mshop_order_service')->where('siteid', $siteId)->where('parentid', $order->id)->where('type', 'delivery')->value('name');
                     fputcsv($out, array_map($safe, [
                         $order->id, $order->ctime,
                         $addr ? trim($addr->firstname.' '.$addr->lastname) : '', $addr ? ($addr->mobile ?: $addr->telephone) : '',

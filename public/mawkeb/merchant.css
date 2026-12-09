@@ -489,3 +489,19 @@ input[type=file]::file-selector-button{font:600 13px var(--font);border:1px soli
 .mode-bar .btn{min-height:30px;background:#fff;color:var(--ink);border-color:#fff}
 @media (max-width:860px){.mode-bar{padding:8px 14px;font-size:12.5px}}
 button.store-switch{width:100%;background:none;font:inherit;color:inherit;cursor:pointer;text-align:right}
+/* Delivery zones editor */
+.zone-table{padding:4px 22px 10px}
+.zt-head,.zt-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 140px 56px 40px;gap:10px;align-items:start}
+.zt-head{font-size:12px;font-weight:600;color:var(--ink-3);padding:10px 0 6px;border-bottom:1px solid var(--line-2)}
+.zt-row{padding:10px 0;border-bottom:1px solid var(--line-2)}
+.zt-row:last-child{border-bottom:0}
+.zt-row .field{margin:0}
+.zt-row.is-new{animation:pop .2s ease-out}
+.zt-row .switch{margin-top:8px}
+.zt-row .icon-btn{margin-top:2px}
+@media (max-width:860px){
+  .zone-table{padding:4px 16px 8px}
+  .zt-head{display:none}
+  .zt-row{grid-template-columns:1fr 1fr auto auto;row-gap:8px}
+  .zt-row > .field:first-of-type{grid-column:1/-1}
+}

@@ -8,7 +8,6 @@
     $unit = (float) $product['price'];
     $offers = [1 => $unit] + $product['tiers'];
     $oldQty = (int) old('qty', 1);
-    $regions = \App\Support\Storefront::REGIONS;
     $inline = $brand['order_form'] === 'inline' && $codEnabled && count($zones);
     $rev = $product['reviews'];
     $money = fn ($v) => \App\Support\Storefront::money((float) $v);
@@ -122,16 +121,13 @@
                         <div class="field @error('name') has-err @enderror"><label for="name">الاسم الكامل</label><input id="name" name="name" autocomplete="name" required maxlength="80" value="{{ old('name') }}">@error('name')<div class="err">{{ $message }}</div>@enderror</div>
                         <div class="field @error('phone') has-err @enderror"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="20" value="{{ old('phone') }}">@error('phone')<div class="err">{{ $message }}</div>@enderror</div>
                         <div class="field @error('region') has-err @enderror">
-                            <label for="region">المنطقة / المحافظة</label>
+                            <label for="region">منطقة التوصيل</label>
                             <select id="region" name="region" required>
-                                <option value="">اختر منطقتك</option>
-                                @foreach($regions as $zoneCode => $zone)
-                                    @php($available = isset($zones[$zoneCode]))
-                                    <optgroup label="{{ $zone['label'] }}{{ $available ? '' : ' (التوصيل غير متاح)' }}">
-                                        @foreach($zone['states'] as $value => $label)<option value="{{ $value }}" data-fee="{{ $available ? $zones[$zoneCode]['fee'] : '' }}" @disabled(!$available) @selected(old('region') === $value)>{{ $label }}</option>@endforeach
-                                    </optgroup>
-                                @endforeach
-                            </select>
+                        <option value="">اختر منطقتك</option>
+                        @foreach($zones as $zoneCode => $zone)
+                            <option value="{{ $zoneCode }}" data-fee="{{ $zone['fee'] }}" @selected(old('region') === $zoneCode)>{{ $zone['label'] }} — {{ $zone['fee'] > 0 ? \App\Support\Storefront::money($zone['fee']).' ₪' : 'توصيل مجاني' }}</option>
+                        @endforeach
+                    </select>
                             @error('region')<div class="err">{{ $message }}</div>@enderror
                         </div>
                         <div class="row2">

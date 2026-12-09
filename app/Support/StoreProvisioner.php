@@ -59,6 +59,7 @@ final class StoreProvisioner
             $user->forceFill(['email_verified_at' => now(), 'mobile' => preg_replace('/[^0-9+]/', '', (string) $mobile)])->save();
 
             self::linkAdminGroup($user, $code);
+            DeliveryZones::ensureDefaults(self::context($code), $siteId);
         } catch (\Throwable $e) {
             if ($user) { self::deleteUser($user->id); }
             if ($siteItemId) {

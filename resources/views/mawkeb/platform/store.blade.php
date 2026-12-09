@@ -34,7 +34,7 @@
             <h2>الإعداد</h2>
             <dl class="kv" style="margin-top:12px">
                 <dt>الدفع عند الاستلام</dt><dd>{{ in_array('mawkeb-cod', $services) ? 'مفعّل' : 'غير مفعّل' }}</dd>
-                <dt>مناطق التوصيل</dt><dd>{{ collect(\App\Support\Storefront::REGIONS)->filter(fn ($z, $c) => in_array($c, $services))->pluck('label')->implode('، ') ?: 'لا يوجد' }}</dd>
+                <dt>مناطق التوصيل</dt><dd>{{ implode('، ', $zones) ?: 'لا يوجد' }}</dd>
             </dl>
         </section>
         <section class="panel">

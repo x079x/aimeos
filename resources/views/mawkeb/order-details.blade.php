@@ -119,7 +119,7 @@
                     @if($intl)<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $intl }}?text={{ rawurlencode('مرحباً '.$address->firstname.'، بخصوص طلبك رقم '.$order->id.' من '.$site->label) }}">@include('mawkeb.partials.icon', ['name' => 'whatsapp'])واتساب</a>@endif
                 </div>
                 <dl class="kv">
-                    <dt>المنطقة</dt><dd>{{ ['mawkeb-westbank' => 'الضفة الغربية', 'mawkeb-jerusalem' => 'القدس', 'mawkeb-interior' => 'الداخل'][\App\Support\DeliveryRegion::code($address->countryid ?? null, $address->state ?? null)] ?? ($address->state ?: '—') }}</dd>
+                    <dt>المنطقة</dt><dd>{{ $delivery->name ?? (['mawkeb-westbank' => 'الضفة الغربية', 'mawkeb-jerusalem' => 'القدس', 'mawkeb-interior' => 'الداخل'][\App\Support\DeliveryRegion::code($address->countryid ?? null, $address->state ?? null)] ?? ($address->state ?: '—')) }}</dd>
                     <dt>المدينة</dt><dd>{{ $address->city ?: '—' }}</dd>
                     <dt>العنوان</dt><dd>{{ trim(implode('، ', array_filter([$address->address1, $address->address2, $address->address3]))) ?: '—' }}</dd>
                 </dl>

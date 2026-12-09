@@ -10,10 +10,11 @@ final class DeliveryRegion
         if ($country === 'PS' && $state === 'JRS' || $country === 'IL' && $state === 'JERUSALEM') {
             return 'mawkeb-jerusalem';
         }
-        if ($country === 'PS' && in_array($state, ['JEN','TUB','TUL','NAB','QAL','SAL','RAM','JER','BET','HEB'], true)) {
+        // WB / INT: area codes written by merchant-defined zones (App\Support\DeliveryZones).
+        if ($country === 'PS' && in_array($state, ['WB','JEN','TUB','TUL','NAB','QAL','SAL','RAM','JER','BET','HEB'], true)) {
             return 'mawkeb-westbank';
         }
-        if ($country === 'IL' && in_array($state, ['NORTH','HAIFA','CENTER','TELAVIV','SOUTH'], true)) {
+        if ($country === 'IL' && in_array($state, ['INT','NORTH','HAIFA','CENTER','TELAVIV','SOUTH'], true)) {
             return 'mawkeb-interior';
         }
         return null;

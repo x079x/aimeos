@@ -103,10 +103,12 @@ class MawkebPlatformController extends Controller
         abort_unless($store, 404);
         $metrics = \App\Support\MerchantMetrics::forSite((string) $store->siteid);
         $services = DB::table('mshop_service')->where('siteid', $store->siteid)->where('status', 1)->pluck('code')->all();
+        $zones = DB::table('mshop_service')->where('siteid', $store->siteid)->where('status', 1)->where('type', 'delivery')
+            ->where('code', 'like', 'mawkeb-%')->orderBy('pos')->pluck('label')->all();
         $shipments = Schema::hasTable('mawkeb_shipments')
             ? DB::table('mawkeb_shipments')->where('siteid', $store->siteid)->orderByDesc('id')->limit(10)->get() : collect();
         $audit = DB::table('mawkeb_audit_log')->where('target_type', 'store')->where('target_id', (string) $store->id)->orderByDesc('id')->limit(20)->get();
-        return response()->view('mawkeb.platform.store', compact('store', 'metrics', 'services', 'shipments', 'audit') + ['active' => 'platform', 'site' => null])->header('Cache-Control', 'private, no-store');
+        return response()->view('mawkeb.platform.store', compact('store', 'metrics', 'services', 'zones', 'shipments', 'audit') + ['active' => 'platform', 'site' => null])->header('Cache-Control', 'private, no-store');
     }
 
     public function setStatus(Request $request, string $id)

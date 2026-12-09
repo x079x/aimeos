@@ -2,8 +2,6 @@
 @php
     $site = $siteItem; $code = $site->getCode();
     $params = ['locale' => 'ar', 'site' => $code];
-    $regions = \App\Support\Storefront::REGIONS;
-    $oldRegion = old('region');
 @endphp
 @section('title', 'إتمام الطلب')
 @section('body_class', 'checkout-page')
@@ -64,16 +62,11 @@
                     </div>
                 </div>
                 <div class="field @error('region') has-err @enderror">
-                    <label for="region">المنطقة / المحافظة</label>
+                    <label for="region">منطقة التوصيل</label>
                     <select id="region" name="region" required>
                         <option value="">اختر منطقتك</option>
-                        @foreach($regions as $zoneCode => $zone)
-                            @php($available = isset($zones[$zoneCode]))
-                            <optgroup label="{{ $zone['label'] }}{{ $available ? '' : ' (التوصيل غير متاح)' }}">
-                                @foreach($zone['states'] as $value => $label)
-                                    <option value="{{ $value }}" data-zone="{{ $zoneCode }}" data-fee="{{ $available ? $zones[$zoneCode]['fee'] : '' }}" @disabled(!$available) @selected($oldRegion === $value)>{{ $label }}</option>
-                                @endforeach
-                            </optgroup>
+                        @foreach($zones as $zoneCode => $zone)
+                            <option value="{{ $zoneCode }}" data-fee="{{ $zone['fee'] }}" @selected(old('region') === $zoneCode)>{{ $zone['label'] }} — {{ $zone['fee'] > 0 ? \App\Support\Storefront::money($zone['fee']).' ₪' : 'توصيل مجاني' }}</option>
                         @endforeach
                     </select>
                     <div class="zone-hint" id="zone-hint" aria-live="polite"></div>
@@ -127,7 +120,7 @@
         var f = parseFloat(opt.dataset.fee) || 0;
         fee.textContent = f > 0 ? fmt(f) : 'مجاناً';
         total.textContent = fmt(sub + f);
-        hint.className = 'zone-hint'; hint.textContent = 'التوصيل إلى ' + opt.parentNode.label + (f > 0 ? ' برسوم ' + fmt(f) : ' مجاناً');
+        hint.className = 'zone-hint'; hint.textContent = '';
     }
     select.addEventListener('change', update); update();
 })();

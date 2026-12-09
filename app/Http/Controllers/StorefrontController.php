@@ -1,7 +1,6 @@
 <?php
 namespace App\Http\Controllers;
 
-use App\Support\DeliveryRegion;
 use App\Support\Storefront;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +46,7 @@ class StorefrontController extends Controller
         return validator($request->all(), [
             'name' => ['required', 'string', 'min:2', 'max:80'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9٠-٩][0-9٠-٩ \-]{7,18}$/u'],
-            'region' => ['required', 'string', 'regex:/^(PS|IL):[A-Z]{3,9}$/'],
+            'region' => ['required', 'string', 'max:40', 'regex:/^mawkeb-[a-z0-9-]+$/'],
             'city' => ['required', 'string', 'min:2', 'max:60'],
             'address' => ['required', 'string', 'min:3', 'max:160'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -237,9 +236,9 @@ class StorefrontController extends Controller
             return $this->fail($request, $backUrl, $validator->errors()->toArray(), true);
         }
         $data = $validator->validated();
-        [$country, $state] = explode(':', $data['region']);
-        $zone = DeliveryRegion::code($country, $state);
         $zones = Storefront::zones();
+        $zone = isset($zones[$data['region']]) ? $data['region'] : null;
+        [, $country, $state] = \App\Support\DeliveryZones::AREAS[$zone ? $zones[$zone]['area'] : 'westbank'];
         $cod = Storefront::codService();
         $fail = fn (string $msg, string $field = 'checkout') => $this->fail($request, $backUrl, [$field => $msg], true);
         if (!$zone || !isset($zones[$zone])) {
