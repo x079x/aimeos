@@ -7,8 +7,7 @@
     $position = \App\Support\OrderStatus::isCanceled($p) ? null : ($d === -1 ? 0 : ($d >= 1 && $d <= 4 ? $d : null));
     $address = collect($addresses)->firstWhere('type', 'delivery') ?? collect($addresses)->first();
     $phone = $address ? trim((string) ($address->mobile ?: $address->telephone)) : '';
-    $intl = preg_replace('/\D+/', '', $phone);
-    if ($intl !== '' && str_starts_with($intl, '0')) { $intl = '970'.substr($intl, 1); }
+    $intl = \App\Support\Phone::international($phone);
     $delivery = collect($services)->firstWhere('type', 'delivery');
     $badge = \App\Support\OrderStatus::badge($d, $p);
     $canceled = \App\Support\OrderStatus::isCanceled($p);
@@ -109,6 +108,31 @@
     </div>
 
     <div class="stack">
+        @if($risk)
+            <section class="panel">
+                <h2>التحقق من الطلب</h2>
+                @php($items = collect($products)->map(fn ($p) => $p->name.' × '.rtrim(rtrim(number_format((float) $p->quantity, 2, '.', ''), '0'), '.'))->implode('، '))
+                @php($confirmMsg = 'مرحباً '.($address->firstname ?? '').'، معك متجر '.$site->label.".\nنود تأكيد طلبك رقم ".$order->id.":\n".$items."\nالمجموع عند الاستلام: ".number_format((float) $order->price + (float) $order->costs, 2).' ₪'."\nالتوصيل إلى: ".($delivery->name ?? '').'، '.($address->city ?? '')."\nهل نؤكد الطلب؟")
+                @if($risk['confirmed'])
+                    <div class="risk-box none"><b>تم تأكيد الطلب مع الزبون.</b></div>
+                @elseif($risk['level'] === 'none')
+                    <div class="risk-box none">لا توجد مؤشرات خطر على هذا الطلب.</div>
+                @else
+                    <div class="risk-box {{ $risk['level'] }}"><b>{{ $risk['level'] === 'high' ? 'انتبه قبل الشحن' : 'راجع الطلب' }}</b><ul>@foreach($risk['reasons'] as $r)<li>{{ $r }}</li>@endforeach</ul></div>
+                @endif
+                @if($risk['others'])<p class="muted small" style="margin:0 0 12px">طلبات أخرى من نفس الرقم في متجرك: <b class="num">{{ $risk['others'] }}</b></p>@endif
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    @if($intl && !$risk['confirmed'])<a class="btn wa small" target="_blank" rel="noopener" href="https://wa.me/{{ $intl }}?text={{ rawurlencode($confirmMsg) }}">@include('mawkeb.partials.icon', ['name' => 'whatsapp'])تأكيد عبر واتساب</a>@endif
+                    <form data-needs="orders.manage" method="post" action="{{ route('mawkeb.orders.confirm', ['id' => $order->id]) }}" style="margin:0">@csrf
+                        @if($risk['confirmed'])<input type="hidden" name="undo" value="1"><button class="btn ghost small" type="submit">إلغاء التأكيد</button>
+                        @else<button class="btn ghost small" type="submit">@include('mawkeb.partials.icon', ['name' => 'check'])تم التأكيد</button>@endif
+                    </form>
+                    @if($risk['phone'] && !$risk['blocked'])
+                        <form data-needs="orders.manage" method="post" action="{{ route('mawkeb.orders.block', ['id' => $order->id]) }}" style="margin:0" onsubmit="return confirm('حظر الرقم {{ $risk['phone'] }}؟ لن يستطيع الطلب من متجرك.')">@csrf<button class="btn danger small" type="submit">حظر الرقم</button></form>
+                    @endif
+                </div>
+            </section>
+        @endif
         <section class="panel">
             <h2>الزبون</h2>
             @if($address)

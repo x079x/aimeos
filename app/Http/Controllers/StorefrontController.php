@@ -45,7 +45,9 @@ class StorefrontController extends Controller
     {
         return validator($request->all(), [
             'name' => ['required', 'string', 'min:2', 'max:80'],
-            'phone' => ['required', 'string', 'regex:/^\+?[0-9٠-٩][0-9٠-٩ \-]{7,18}$/u'],
+            'phone' => ['required', 'string', 'max:20', function ($attr, $value, $fail) {
+                if (\App\Support\Phone::normalize($value) === null) { $fail('رقم الجوال غير صحيح. اكتب رقماً مثل 0599123456'); }
+            }],
             'region' => ['required', 'string', 'max:40', 'regex:/^mawkeb-[a-z0-9-]+$/'],
             'city' => ['required', 'string', 'min:2', 'max:60'],
             'address' => ['required', 'string', 'min:3', 'max:160'],
@@ -247,7 +249,15 @@ class StorefrontController extends Controller
         if (!$cod) {
             return $fail('هذا المتجر لا يستقبل الطلبات حالياً.');
         }
-        $phone = strtr(preg_replace('/[\s\-]+/', '', $data['phone']), self::DIGITS);
+        $phone = \App\Support\Phone::normalize($data['phone']);
+        $siteId = Storefront::site()->getSiteId();
+        if (\App\Support\OrderRisk::isBlocked($siteId, $phone)) {
+            return $fail('لا يمكن إتمام الطلب من هذا الرقم. تواصل مع المتجر مباشرة.', 'phone');
+        }
+        $limit = \App\Support\OrderRisk::maxPerHour((array) (Storefront::site()->getConfig()['mawkeb'] ?? []));
+        if ($limit > 0 && \App\Support\OrderRisk::recentCount($siteId, $phone) >= $limit) {
+            return $fail('وصلنا عدد كبير من الطلبات من هذا الرقم خلال آخر ساعة. تواصل مع المتجر إذا أردت طلباً إضافياً.');
+        }
         $parts = preg_split('/\s+/u', trim($data['name']), 2);
         $context = Storefront::context();
         $basketCntl = \Aimeos\Controller\Frontend::create($context, 'basket');
@@ -267,6 +277,7 @@ class StorefrontController extends Controller
                 ->addService($cod);
             $basketCntl->get()->setChannel('web')->setComment(trim(strip_tags((string) ($data['notes'] ?? ''))));
             $order = $basketCntl->store();
+            \App\Support\OrderRisk::record($siteId, (int) $order->getId(), $phone);
             $services->process($order, $cod->getId(), [
                 'payment.url-success' => route('mawkeb.store.thanks', $params),
                 'payment.url-self' => $backUrl,

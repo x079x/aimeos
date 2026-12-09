@@ -41,7 +41,7 @@ Aimeos *site*. Arabic/RTL by default, currency ILS, Cash on Delivery only.
 
 ## Before you push
 1. `find app config routes database -name '*.php' -print0 | xargs -0 -n1 php -l`
-2. `php deploy/check-regions.php && php deploy/check-shipment.php`
+2. `php deploy/check-regions.php && php deploy/check-shipment.php && php deploy/check-phone.php`
 3. `php artisan test` (needs vendor + database; see TESTING.md)
 4. Update `PROJECT_STATUS.md`.
 Railway deploys `master` automatically; a green deploy is not proof a feature works.

@@ -106,6 +106,7 @@ class MawkebSettingsController extends MawkebMerchantController
                 $items[$key] = [$label, $hint, route('mawkeb.settings.section', $key)];
             }
             $items['delivery'] = ['التوصيل والدفع', 'المناطق ورسوم التوصيل والدفع عند الاستلام', route('mawkeb.settings')];
+            $items['protection'] = ['الحماية من الطلبات الوهمية', 'الأرقام المحظورة وحد الطلبات', route('mawkeb.protection')];
         }
         if (TeamRoles::can($user, 'design')) {
             $items['design'] = ['تصميم المتجر', 'الشعار والألوان والبانرات', route('mawkeb.appearance')];

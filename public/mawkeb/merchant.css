@@ -505,3 +505,16 @@ button.store-switch{width:100%;background:none;font:inherit;color:inherit;cursor
   .zt-row{grid-template-columns:1fr 1fr auto auto;row-gap:8px}
   .zt-row > .field:first-of-type{grid-column:1/-1}
 }
+.checks{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;font-size:13.5px;color:var(--ink-2)}
+.checks li{display:flex;gap:10px;align-items:flex-start}
+.checks svg{width:17px;height:17px;color:var(--ok);margin-top:3px}
+.block-form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border-bottom:1px solid var(--line-2)}
+.risk{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.risk.high{background:var(--bad-wash);color:var(--bad)}
+.risk.medium{background:var(--warn-wash);color:var(--warn)}
+.risk.ok{background:var(--ok-wash);color:var(--ok)}
+.risk-box{border-radius:var(--r-m);padding:12px 14px;font-size:13.5px;margin:12px 0}
+.risk-box.high{background:var(--bad-wash);color:#7a2219}
+.risk-box.medium{background:var(--warn-wash);color:#6b450a}
+.risk-box.none{background:var(--ok-wash);color:#125a3a}
+.risk-box ul{margin:6px 0 0;padding-inline-start:18px}

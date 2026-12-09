@@ -45,6 +45,9 @@
                     </td>
                     <td class="wide">
                         @if($cust)<b>{{ trim($cust->firstname.' '.$cust->lastname) }}</b> <span class="ltr muted">{{ $cust->mobile ?: $cust->telephone }}</span>@else<span class="muted">بدون عنوان</span>@endif
+                        @php($rk = $risks[$row->id] ?? null)
+                        @if($rk && $rk['confirmed'])<span class="risk ok" title="تم التأكيد مع الزبون">✓ مؤكَّد</span>
+                        @elseif($rk && $rk['level'] !== 'none')<span class="risk {{ $rk['level'] }}" title="{{ implode('، ', $rk['reasons']) }}">{{ $rk['level'] === 'high' ? 'خطر' : 'انتبه' }}: {{ $rk['reasons'][0] }}</span>@endif
                     </td>
                     <td data-hide-sm>{{ $cust ? trim(($cust->city ?? '')) : '' }}</td>
                     <td><span class="badge {{ $badge((int) $row->statusdelivery, (int) $row->statuspayment) }}">{{ \App\Support\OrderStatus::deliveryLabel((int) $row->statusdelivery, (int) $row->statuspayment) }}</span></td>

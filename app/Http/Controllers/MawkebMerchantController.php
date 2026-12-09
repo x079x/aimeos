@@ -712,7 +712,9 @@ class MawkebMerchantController extends Controller
         $shipmentEvents = $shipment ? \App\Logistics\ShipmentOutbox::events((string)$site->siteid, (int)$shipment->id) : collect();
         $notes = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_order_notes')
             ? DB::table('mawkeb_order_notes')->where('siteid', $site->siteid)->where('order_id', $order->id)->orderByDesc('id')->limit(50)->get() : collect();
-        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents','notes') + ['states' => OrderStatus::DELIVERY_LABELS, 'active' => 'orders'])->header('Cache-Control','private, no-store');
+        $addr = collect($addresses)->firstWhere('type', 'delivery') ?? collect($addresses)->first();
+        $risk = \App\Support\OrderRisk::forOrders((string) $site->siteid, [(int) $order->id => $addr ? ($addr->mobile ?: $addr->telephone) : ''])[(int) $order->id] ?? null;
+        return response()->view('mawkeb.order-details', compact('site','order','products','addresses','services','codAmount','shipment','shipmentEvents','notes','risk') + ['states' => OrderStatus::DELIVERY_LABELS, 'active' => 'orders'])->header('Cache-Control','private, no-store');
     }
 
     public function queueShipment(Request $request, string $id)
@@ -903,7 +905,8 @@ class MawkebMerchantController extends Controller
             $key = OrderStatus::isCanceled((int) $row->statuspayment) ? 'canceled' : (string) $row->statusdelivery;
             $tabs[$key] = ($tabs[$key] ?? 0) + (int) $row->total;
         }
-        return response()->view('mawkeb.orders', ['site'=>$site,'rows'=>$rows,'q'=>$q,'customers'=>$customers,'tabs'=>$tabs,'status'=>$status,'active'=>'orders',
+        $risks = \App\Support\OrderRisk::forOrders((string) $site->siteid, collect($customers)->map(fn ($c) => $c->mobile ?: $c->telephone)->all());
+        return response()->view('mawkeb.orders', ['site'=>$site,'rows'=>$rows,'q'=>$q,'customers'=>$customers,'risks'=>$risks,'tabs'=>$tabs,'status'=>$status,'active'=>'orders',
             'states'=>[OrderStatus::FILTER_NEW=>'طلب جديد'] + OrderStatus::DELIVERY_LABELS])->header('Cache-Control','private, no-store');
     }
 }

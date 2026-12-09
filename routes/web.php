@@ -126,6 +126,8 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::post('orders/{id}/shipment/retry', [$m, 'retryShipment'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.shipment.retry');
         Route::post('orders/{id}/notes', [$m, 'addNote'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.notes');
         Route::post('orders/{id}/cancel', [$m, 'cancelOrder'])->whereNumber('id')->middleware('throttle:20,1')->name('mawkeb.orders.cancel');
+        Route::post('orders/{id}/confirm', [\App\Http\Controllers\MawkebProtectionController::class, 'confirm'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.orders.confirm');
+        Route::post('orders/{id}/block', [\App\Http\Controllers\MawkebProtectionController::class, 'block'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.orders.block');
     });
 
     // Catalogue
@@ -158,6 +160,8 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::get('settings', [$s, 'index'])->name('mawkeb.settings.index');
         Route::get('settings/delivery', [$m, 'settings'])->name('mawkeb.settings');
         Route::patch('settings/services', [$m, 'updateServices'])->name('mawkeb.services.update');
+        Route::get('settings/protection', [\App\Http\Controllers\MawkebProtectionController::class, 'index'])->name('mawkeb.protection');
+        Route::post('settings/protection', [\App\Http\Controllers\MawkebProtectionController::class, 'update'])->middleware('throttle:30,1')->name('mawkeb.protection.update');
         Route::get('settings/{section}', [$s, 'show'])->where('section', 'general|policies|seo')->name('mawkeb.settings.section');
         Route::patch('settings/{section}', [$s, 'update'])->where('section', 'general|policies|seo')->middleware('throttle:30,1')->name('mawkeb.settings.section.update');
     });
