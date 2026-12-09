@@ -150,6 +150,7 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::get('categories', [$m, 'categoriesIndex'])->name('mawkeb.categories');
         Route::get('reviews', [$m, 'reviewsIndex'])->name('mawkeb.reviews');
         Route::get('inventory', [\App\Http\Controllers\MawkebOrdersController::class, 'inventory'])->name('mawkeb.inventory');
+        Route::get('products/export', [\App\Http\Controllers\MawkebCatalogController::class, 'export'])->middleware('throttle:20,1')->name('mawkeb.products.export');
     });
     Route::middleware('mawkeb.can:products.manage')->group(function () use ($m) {
         Route::get('products/create', [$m, 'createProduct'])->name('mawkeb.products.create');
@@ -162,6 +163,9 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::delete('categories/{id}', [$m, 'categoriesDestroy'])->whereNumber('id')->name('mawkeb.categories.destroy');
         Route::post('reviews/{id}', [$m, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
         Route::post('inventory', [\App\Http\Controllers\MawkebOrdersController::class, 'inventoryUpdate'])->middleware('throttle:30,1')->name('mawkeb.inventory.update');
+        Route::get('products/import', [\App\Http\Controllers\MawkebCatalogController::class, 'importForm'])->name('mawkeb.products.import');
+        Route::post('products/import', [\App\Http\Controllers\MawkebCatalogController::class, 'import'])->middleware('throttle:10,1')->name('mawkeb.products.import.store');
+        Route::post('products/prices', [\App\Http\Controllers\MawkebCatalogController::class, 'bulkPrices'])->middleware('throttle:20,1')->name('mawkeb.products.prices');
     });
 
     Route::get('reports', [\App\Http\Controllers\MawkebReportsController::class, 'reports'])->middleware('mawkeb.can:reports')->name('mawkeb.reports');

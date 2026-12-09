@@ -259,7 +259,7 @@ class MawkebMerchantController extends Controller
         $extras = $this->productExtras($rows->pluck('id')->all(), (string) $site->siteid);
         $totals = DB::table('mshop_product')->where('siteid', $site->siteid)
             ->selectRaw('count(*) as total, sum(case when status = 1 then 1 else 0 end) as published')->first();
-        return view('mawkeb.products', ['site'=>$site,'rows'=>$rows,'q'=>$q,'extras'=>$extras,'totals'=>$totals,'status'=>$status,'active'=>'products']);
+        return view('mawkeb.products', ['site'=>$site,'rows'=>$rows,'q'=>$q,'extras'=>$extras,'totals'=>$totals,'status'=>$status,'active'=>'products','categoryList'=>$this->categories($site)]);
     }
 
     /**
@@ -387,8 +387,9 @@ class MawkebMerchantController extends Controller
                     'offer_ends' => $request->filled('offer_ends') ? \Illuminate\Support\Carbon::parse($request->input('offer_ends'))->format('Y-m-d H:i:s') : null,
                     'badge' => mb_substr(trim(strip_tags((string) $request->input('badge'))), 0, 24),
                     'size_guide' => mb_substr(trim(strip_tags((string) $request->input('size_guide'))), 0, 2000),
-                ]);
+                ] + \App\Support\ProductExtras::fromRequest($request, (string) $site->siteid, $item->getId()));
                 $item->setConfig($config);
+                \App\Support\ProductExtras::syncKeywords($context, $item, (string) $site->siteid, $config['mawkeb']['tags'] ?? []);
             }
             $item = $manager->save($item);
             $manager->commit();
@@ -580,7 +581,8 @@ class MawkebMerchantController extends Controller
     public function createProduct(Request $request)
     {
         $site = $this->site($request);
-        return view('mawkeb.product-create', ['site' => $site, 'categories' => $this->categories($site), 'active' => 'products']);
+        return view('mawkeb.product-create', ['site' => $site, 'categories' => $this->categories($site), 'active' => 'products',
+            'extras' => \App\Support\ProductExtras::forForm([]), 'relatedChoices' => \App\Support\ProductExtras::choices((string) $site->siteid, null)]);
     }
 
     public function storeProduct(Request $request)
@@ -615,6 +617,12 @@ class MawkebMerchantController extends Controller
             'badge' => ['nullable','string','max:24'],
             'track_variants' => ['nullable','in:0,1'],
             'size_guide' => ['nullable','string','max:2000'],
+            'specs' => ['nullable','string','max:2000'],
+            'tags' => ['nullable','string','max:300'],
+            'seo_title' => ['nullable','string','max:70'],
+            'seo_description' => ['nullable','string','max:170'],
+            'related' => ['nullable','array','max:8'],
+            'related.*' => ['integer'],
             'variant_stock' => ['nullable','array','max:20'],
             'variant_stock.*' => ['array','max:20'],
             'variant_stock.*.*' => ['nullable','integer','min:0','max:1000000'],
@@ -670,9 +678,11 @@ class MawkebMerchantController extends Controller
         $offerEnds = $mk['offer_ends'] ?? null;
         $badge = $mk['badge'] ?? '';
         $sizeGuide = $mk['size_guide'] ?? '';
+        $extras = \App\Support\ProductExtras::forForm($mk);
+        $relatedChoices = \App\Support\ProductExtras::choices((string) $site->siteid, (int) $id);
         $active = 'products';
         $variants = \App\Support\VariantStock::forProduct((string) $site->siteid, (int) $id);
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active','variants','sizeGuide'));
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active','variants','sizeGuide','extras','relatedChoices'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -700,6 +710,12 @@ class MawkebMerchantController extends Controller
             'badge' => ['nullable','string','max:24'],
             'track_variants' => ['nullable','in:0,1'],
             'size_guide' => ['nullable','string','max:2000'],
+            'specs' => ['nullable','string','max:2000'],
+            'tags' => ['nullable','string','max:300'],
+            'seo_title' => ['nullable','string','max:70'],
+            'seo_description' => ['nullable','string','max:170'],
+            'related' => ['nullable','array','max:8'],
+            'related.*' => ['integer'],
             'variant_stock' => ['nullable','array','max:20'],
             'variant_stock.*' => ['array','max:20'],
             'variant_stock.*.*' => ['nullable','integer','min:0','max:1000000'],

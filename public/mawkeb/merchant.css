@@ -587,4 +587,17 @@ input.is-computed{background:var(--bg);color:var(--ink-2)}
 .delta.down{background:var(--bad-wash);color:var(--bad)}
 .delta.flat{background:var(--line-2);color:var(--ink-3)}
 [data-info].is-bad{color:var(--bad)}
-.back svg{width:16px;height:16px}
+.back svg{width:16px;height:16px;transform:scaleX(-1)}
+
+/* Bulk price tools + import */
+.price-tools{border:1px solid var(--line);border-radius:var(--r-l);margin-bottom:16px;background:var(--hover)}
+.price-tools summary{display:flex;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;font-weight:600;font-size:14px}
+.price-tools summary svg{width:17px;height:17px;color:var(--ink-3)}
+.price-form{display:grid;grid-template-columns:1.4fr 1.4fr .8fr auto;gap:10px;align-items:end;padding:0 14px 14px}
+.price-form .field{margin:0}
+.price-form [hidden]{display:none}
+@media (max-width:760px){.price-form{grid-template-columns:1fr 1fr}}
+.import-cols{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.import-cols code{background:var(--line-2);padding:2px 8px;border-radius:6px;font-family:inherit;font-size:12.5px}
+.dropzone{display:grid;place-items:center;gap:6px;padding:28px;border:2px dashed var(--line);border-radius:var(--r-l);text-align:center;color:var(--ink-2)}
+.dropzone svg{width:28px;height:28px;color:var(--ink-3)}

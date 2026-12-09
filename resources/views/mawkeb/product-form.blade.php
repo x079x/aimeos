@@ -107,6 +107,36 @@
             </div>
         </section>
 
+        @php($ex = $extras ?? ['specs' => '', 'tags' => '', 'seo_title' => '', 'seo_description' => '', 'related' => []])
+        <section class="panel">
+            <h2>تفاصيل إضافية</h2>
+            <p class="sub">تظهر في صفحة المنتج وتساعد الزبون وجوجل على فهمه.</p>
+            <div class="field">
+                <label for="specs">المواصفات <span class="muted">(اختياري)</span></label>
+                <textarea id="specs" name="specs" rows="4" maxlength="2000" placeholder="سطر لكل مواصفة، مثل:&#10;الخامة: قطن 100٪&#10;بلد الصنع: تركيا&#10;العناية: غسيل على 30 درجة">{{ old('specs', $ex['specs']) }}</textarea>
+            </div>
+            <div class="field">
+                <label for="tags">كلمات مفتاحية <span class="muted">(اختياري)</span></label>
+                <input id="tags" name="tags" maxlength="300" value="{{ old('tags', $ex['tags']) }}" placeholder="مثال: صيفي، هدية، قطن">
+                <p class="help">افصل بفاصلة. تساعد البحث في متجرك، وتظهر كروابط في صفحة المنتج.</p>
+            </div>
+            <div class="field">
+                <span class="label">«اشتريه مع» <span class="muted">(حتى {{ \App\Support\ProductExtras::MAX_RELATED }} منتجات)</span></span>
+                @php($chosenRelated = array_map('strval', (array) old('related', $ex['related'])))
+                @if(count($relatedChoices ?? []))
+                    <select name="related[]" multiple size="5" aria-label="منتجات مقترحة مع هذا المنتج" data-limit="{{ \App\Support\ProductExtras::MAX_RELATED }}">
+                        @foreach($relatedChoices as $rid => $rlabel)<option value="{{ $rid }}" @selected(in_array((string) $rid, $chosenRelated, true))>{{ $rlabel }}</option>@endforeach
+                    </select>
+                    <p class="help">تظهر تحت زر الطلب ليضيفها الزبون بضغطة. اضغط Ctrl (أو ⌘) لاختيار أكثر من منتج.</p>
+                @else<p class="help">أضف منتجات أخرى أولاً.</p>@endif
+            </div>
+            <details class="size-guide-edit" @if(old('seo_title', $ex['seo_title']) || old('seo_description', $ex['seo_description'])) open @endif>
+                <summary>الظهور في جوجل <span class="muted">(اختياري)</span></summary>
+                <div class="field" style="margin:10px 0 0"><label for="seo_title">عنوان الصفحة</label><input id="seo_title" name="seo_title" maxlength="70" value="{{ old('seo_title', $ex['seo_title']) }}" placeholder="يُستخدم اسم المنتج إذا تركته فارغاً"></div>
+                <div class="field" style="margin:10px 0 0"><label for="seo_description">وصف قصير لجوجل</label><textarea id="seo_description" name="seo_description" rows="2" maxlength="170">{{ old('seo_description', $ex['seo_description']) }}</textarea><p class="help">حتى 160 حرفاً تقريباً.</p></div>
+            </details>
+        </section>
+
         <section class="panel">
             <h2>عروض الكمية والعرض المحدود</h2>
             <p class="sub">مثال: قطعتين بـ 150 ₪ بدل 178. يظهر للزبون كخيارات جاهزة ويُحسب تلقائياً.</p>

@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-head">
     <div><h1>المنتجات</h1><p>{{ (int) $totals->published }} منشور في المتجر من أصل {{ (int) $totals->total }}</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{{ route('mawkeb.categories') }}">الأقسام</a><a class="btn ghost" href="{{ route('mawkeb.reviews') }}">التقييمات</a><a data-needs="products.manage" class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="{{ route('mawkeb.categories') }}">الأقسام</a><a class="btn ghost" href="{{ route('mawkeb.reviews') }}">التقييمات</a><a class="btn ghost" href="{{ route('mawkeb.products.export') }}">@include('mawkeb.partials.icon', ['name' => 'download'])تصدير</a><a data-needs="products.manage" class="btn ghost" href="{{ route('mawkeb.products.import') }}">@include('mawkeb.partials.icon', ['name' => 'upload'])استيراد</a><a data-needs="products.manage" class="btn" href="{{ route('mawkeb.products.create') }}">@include('mawkeb.partials.icon', ['name' => 'plus'])إضافة منتج</a></div>
 </div>
 
 <section class="panel">
@@ -18,6 +18,30 @@
         <button class="btn dark" type="submit">بحث</button>
         @if($q)<a class="link" href="{{ route('mawkeb.products', array_filter(['status' => $status])) }}">مسح البحث</a>@endif
     </form>
+
+    <details class="price-tools" data-needs="products.manage" @if($errors->has('percent') || $errors->has('amount') || $errors->has('ids')) open @endif>
+        <summary>@include('mawkeb.partials.icon', ['name' => 'tag'])تعديل الأسعار بالجملة</summary>
+        <form method="post" action="{{ route('mawkeb.products.prices') }}" id="prices-form" class="price-form">@csrf
+            <div class="field"><label for="pt-scope">على</label>
+                <select id="pt-scope" name="scope" data-scope>
+                    <option value="selected">المنتجات المحددة في القائمة</option>
+                    @foreach($categoryList as $cat)<option value="cat-{{ $cat->id }}">كل منتجات قسم «{{ $cat->label }}»</option>@endforeach
+                </select></div>
+            <div class="field"><label for="pt-mode">العملية</label>
+                <select id="pt-mode" name="mode" data-mode>
+                    <option value="sale">خصم بنسبة (يظهر السعر القديم مشطوباً)</option>
+                    <option value="end_sale">إنهاء الخصم وإرجاع السعر الأصلي</option>
+                    <option value="raise">رفع الأسعار بنسبة</option>
+                    <option value="lower">تخفيض الأسعار بنسبة (بدون شطب)</option>
+                    <option value="set">سعر موحد</option>
+                </select></div>
+            <div class="field" data-for="percent"><label for="pt-percent">النسبة ٪</label><input id="pt-percent" class="num" type="number" name="percent" min="1" max="90" step="0.5" value="{{ old('percent', 10) }}"></div>
+            <div class="field" data-for="amount" hidden><label for="pt-amount">السعر ₪</label><input id="pt-amount" class="num" type="number" name="amount" min="0" step="0.01" value="{{ old('amount') }}"></div>
+            <input type="hidden" name="category" data-category>
+            <button class="btn dark" type="submit">تطبيق</button>
+        </form>
+        @error('ids')<p class="error">{{ $message }}</p>@enderror @error('percent')<p class="error">{{ $message }}</p>@enderror @error('amount')<p class="error">{{ $message }}</p>@enderror
+    </details>
 
     @if($rows->count())
         <form data-needs="products.manage" id="bulk" method="post" action="{{ route('mawkeb.products.bulk') }}">@csrf
@@ -68,11 +92,34 @@
                 <b>لا توجد منتجات مطابقة</b>جرّب كلمة بحث أخرى.
             @else
                 <b>متجرك جاهز لأول منتج</b>أضف اسم المنتج وسعره وصورته، وانشره ليظهر لزبائنك.
-                <div><a data-needs="products.manage" class="btn" href="{{ route('mawkeb.products.create') }}">إضافة منتج</a></div>
+                <div><a class="btn ghost" href="{{ route('mawkeb.products.export') }}">@include('mawkeb.partials.icon', ['name' => 'download'])تصدير</a><a data-needs="products.manage" class="btn ghost" href="{{ route('mawkeb.products.import') }}">@include('mawkeb.partials.icon', ['name' => 'upload'])استيراد</a><a data-needs="products.manage" class="btn" href="{{ route('mawkeb.products.create') }}">إضافة منتج</a></div>
             @endif
         </div>
     @endif
 </section>
+@push('scripts')
+<script>
+(function () {
+    var form = document.getElementById('prices-form'); if (!form) return;
+    var mode = form.querySelector('[data-mode]'), scope = form.querySelector('[data-scope]');
+    function sync() {
+        form.querySelector('[data-for=percent]').hidden = mode.value === 'set' || mode.value === 'end_sale';
+        form.querySelector('[data-for=amount]').hidden = mode.value !== 'set';
+    }
+    mode.addEventListener('change', sync); sync();
+    form.addEventListener('submit', function (e) {
+        form.querySelectorAll('input[name="ids[]"]').forEach(function (i) { i.remove(); });
+        form.querySelector('[data-category]').value = '';
+        if (scope.value === 'selected') {
+            var checked = document.querySelectorAll('.row-check:checked');
+            if (!checked.length) { e.preventDefault(); alertBox('حدد منتجات من القائمة أولاً، أو اختر قسماً.'); return; }
+            checked.forEach(function (c) { var i = document.createElement('input'); i.type = 'hidden'; i.name = 'ids[]'; i.value = c.value; form.appendChild(i); });
+        } else { form.querySelector('[data-category]').value = scope.value.slice(4); }
+    });
+    function alertBox(msg) { var p = form.parentNode.querySelector('.error.js') || document.createElement('p'); p.className = 'error js'; p.textContent = msg; form.after(p); }
+})();
+</script>
+@endpush
 @endsection
 
 @push('scripts')
