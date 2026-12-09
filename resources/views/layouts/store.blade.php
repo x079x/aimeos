@@ -35,6 +35,7 @@
 <link rel="stylesheet" href="{{ \App\Support\StoreBrand::fontUrl($brand['font']) }}">
 <link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=7">
 <style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }};--font:'{{ $brand['font'] }}'}</style>
+@include('mawkeb.store.partials.pixels')
 @stack('head')
 </head>
 <body class="@yield('body_class') btn-{{ $brand['buttons'] }} card-{{ $brand['cards'] }} mcols-{{ $brand['mobile_cols'] }}">
@@ -252,6 +253,22 @@
         document.querySelectorAll('.cart-ico').forEach(function (a) { a.setAttribute('aria-label', 'السلة، ' + count + ' قطعة'); });
         if (!wasOpen) show('cart');
     }
+    // Abandoned checkout: remember name/phone/zone once a valid mobile is typed (merchant follows up).
+    document.querySelectorAll('form[data-lead]').forEach(function (form) {
+        var timer, last = '';
+        var send = function () {
+            var phone = (form.querySelector('[name=phone]') || {}).value || '';
+            var digits = phone.replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D+/g, '');
+            if (!/^(0?5\d{8}|97[02]5\d{8})$/.test(digits)) return;
+            var fd = new FormData();
+            fd.append('_token', form.querySelector('[name=_token]').value);
+            ['name', 'phone', 'region'].forEach(function (n) { var el = form.querySelector('[name=' + n + ']'); if (el) fd.append(n, el.value); });
+            if (form.dataset.leadProduct) { fd.append('product', form.dataset.leadProduct); var q = form.querySelector('[name=qty]'); fd.append('qty', q ? q.value : 1); }
+            var sig = Array.from(fd.entries()).filter(function (p) { return p[0] !== '_token'; }).join('|'); if (sig === last) return; last = sig;
+            fetch(form.dataset.lead, {method: 'POST', body: fd, credentials: 'same-origin', headers: {'Accept': 'application/json'}}).catch(function () {});
+        };
+        form.addEventListener('change', function () { clearTimeout(timer); timer = setTimeout(send, 600); });
+    });
     document.addEventListener('submit', function (e) {
         var form = e.target, mode = form.dataset && form.dataset.ajax;
         if (!mode || !window.fetch || !window.FormData) return;
@@ -270,7 +287,7 @@
                 var d = res.data || {};
                 if (d.token) document.querySelectorAll('input[name=token]').forEach(function (i) { i.value = d.token; });
                 if (res.status === 200 && d.redirect) { leaving = true; window.location.href = d.redirect; return; }
-                if (res.status === 200 && d.drawer) { replaceCart(d.drawer, d.count || 0); return; }
+                if (res.status === 200 && d.drawer) { replaceCart(d.drawer, d.count || 0); if (d.track) window.mkTrack('AddToCart', d.track); return; }
                 if (res.status === 419) { toast('انتهت الجلسة. حدّث الصفحة وحاول مرة أخرى.'); return; }
                 if (res.status === 422 && d.errors) { showErrors(form, d.errors); return; }
                 if (res.status === 429) { toast('محاولات كثيرة. انتظر دقيقة وحاول مرة أخرى.'); return; }

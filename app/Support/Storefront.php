@@ -27,6 +27,7 @@ final class Storefront
     {
         $cntl = \Aimeos\Controller\Frontend::create(self::context(), 'product')
             ->uses(['text', 'price', 'media', 'attribute'])
+            ->compare('!=', 'product.code', Coupons::REBATE_CODE)
             ->slice(max(0, ($page - 1) * $size), $size);
         if ($category !== null) {
             $cntl->category($category, 'default', \Aimeos\MW\Tree\Manager\Base::LEVEL_TREE);
@@ -210,17 +211,32 @@ final class Storefront
     public static function basketCount(): int
     {
         try {
-            return (int) collect(self::basket()->getProducts())->sum(fn ($p) => $p->getQuantity());
+            return (int) collect(self::basket()->getProducts())->reject(fn ($p) => $p->getProductCode() === Coupons::REBATE_CODE)->sum(fn ($p) => $p->getQuantity());
         } catch (\Throwable $e) {
             return 0;
         }
     }
 
-    /** Basket lines for templates. */
+    /** Active coupon of the basket: [code, discount on products, free delivery?] or null. */
+    public static function coupon(\Aimeos\MShop\Order\Item\Iface $basket): ?array
+    {
+        $codes = $basket->getCoupons()->keys()->all();
+        if (!$codes) { return null; }
+        $discount = 0.0;
+        foreach ($basket->getProducts() as $line) {
+            if ($line->getProductCode() === Coupons::REBATE_CODE) { $discount -= (float) $line->getPrice()->getValue() * $line->getQuantity(); }
+        }
+        $coupon = \Illuminate\Support\Facades\DB::table('mshop_coupon_code as k')->join('mshop_coupon as c', 'c.id', '=', 'k.parentid')
+            ->where('k.siteid', self::site()->getSiteId())->where('k.code', $codes[0])->value('c.provider');
+        return ['code' => $codes[0], 'discount' => round(max(0, $discount), 2), 'free_shipping' => str_starts_with((string) $coupon, 'FreeShipping')];
+    }
+
+    /** Basket lines for templates (coupon rebate lines are shown separately). */
     public static function lines(\Aimeos\MShop\Order\Item\Iface $basket): array
     {
         $out = [];
         foreach ($basket->getProducts() as $pos => $line) {
+            if ($line->getProductCode() === Coupons::REBATE_CODE) { continue; }
             $out[] = [
                 'pos' => $pos,
                 'id' => (string) $line->getProductId(),

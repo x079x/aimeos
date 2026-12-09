@@ -15,6 +15,10 @@
             'categories' => ['الأقسام', 'grid', $can('products.view') ? route('mawkeb.categories') : null, $can('products.view')],
             'reviews' => ['التقييمات', 'star', $can('products.view') ? route('mawkeb.reviews') : null, $can('products.view')],
         ], fn ($i) => $i[3]),
+        'التسويق' => array_filter([
+            'coupons' => ['كودات الخصم', 'tag', $can('marketing') ? route('mawkeb.coupons') : null, $can('marketing')],
+            'abandoned' => ['سلات متروكة', 'bag', $can('marketing') ? route('mawkeb.abandoned') : null, $can('marketing')],
+        ], fn ($i) => $i[3]),
         'التخصيص' => array_filter([
             'appearance' => ['تصميم المتجر', 'brush', $can('design') ? route('mawkeb.appearance') : null, $can('design')],
             'settings' => ['الإعدادات', 'gear', route('mawkeb.account'), !$mkLocked],

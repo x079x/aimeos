@@ -44,7 +44,7 @@
                 </ul>
             </section>
 
-            <form id="co" class="panel" method="post" action="{{ route('mawkeb.store.order', $params) }}" data-ajax="order" novalidate>@csrf
+            <form id="co" class="panel" method="post" action="{{ route('mawkeb.store.order', $params) }}" data-ajax="order" data-lead="{{ route('mawkeb.store.lead', $params) }}" novalidate>@csrf
                 <div data-alert-slot></div>
                 <input type="hidden" name="token" value="{{ $token }}">
                 <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -94,9 +94,26 @@
         <aside class="summary">
             <section class="panel" aria-labelledby="sum-title">
                 <h2 id="sum-title"><span class="step">3</span>ملخص الطلب</h2>
-                <div class="sum-row"><span>المنتجات</span><b class="num" data-subtotal="{{ $subtotal }}">{{ \App\Support\Storefront::money($subtotal) }} ₪</b></div>
+                <div class="sum-row"><span>المنتجات</span><b class="num" data-subtotal="{{ $subtotal }}" data-discount="{{ $coupon['discount'] ?? 0 }}" data-freeship="{{ !empty($coupon['free_shipping']) ? 1 : 0 }}">{{ \App\Support\Storefront::money($subtotal) }} ₪</b></div>
+                @if($coupon && $coupon['discount'] > 0)<div class="sum-row discount"><span>خصم <span class="ltr">{{ $coupon['code'] }}</span></span><b class="num">−{{ \App\Support\Storefront::money($coupon['discount']) }} ₪</b></div>@endif
                 <div class="sum-row"><span>التوصيل</span><b class="num" id="fee">اختر المنطقة</b></div>
-                <div class="sum-row total"><span>المبلغ عند الاستلام</span><span class="num" id="total">{{ \App\Support\Storefront::money($subtotal) }} ₪</span></div>
+                <div class="sum-row total"><span>المبلغ عند الاستلام</span><span class="num" id="total">{{ \App\Support\Storefront::money($subtotal - ($coupon['discount'] ?? 0)) }} ₪</span></div>
+                <div class="coupon-box">
+                    @if($coupon)
+                        <form method="post" action="{{ route('mawkeb.store.coupon.remove', $params) }}" class="coupon-on">@csrf
+                            <span>@include('mawkeb.partials.icon', ['name' => 'check'])الكود <b class="ltr">{{ $coupon['code'] }}</b> مفعّل{{ $coupon['free_shipping'] ? ': توصيل مجاني' : '' }}</span>
+                            <button type="submit" class="link-btn">إزالة</button>
+                        </form>
+                    @else
+                        <details @if($errors->has('coupon')) open @endif>
+                            <summary>عندك كود خصم؟</summary>
+                            <form method="post" action="{{ route('mawkeb.store.coupon', $params) }}" class="coupon-form" data-ajax="coupon" novalidate>@csrf
+                                <div class="field @error('coupon') has-err @enderror" style="margin:0;flex:1"><label class="sr" for="coupon">كود الخصم</label><input id="coupon" name="coupon" dir="ltr" maxlength="40" autocomplete="off" placeholder="SALE10" value="{{ old('coupon') }}">@error('coupon')<p class="err">{{ $message }}</p>@enderror</div>
+                                <button class="btn line" type="submit">تطبيق</button>
+                            </form>
+                        </details>
+                    @endif
+                </div>
                 <div class="cod-note">@include('mawkeb.partials.icon', ['name' => 'cash'])<span>تدفع المبلغ نقداً لمندوب التوصيل عند استلام طلبك. لا حاجة لبطاقة أو حساب.</span></div>
                 <button class="btn block" type="submit" form="co" id="submit" @disabled(!$codEnabled || !count($zones))>تأكيد الطلب</button>
                 <p class="muted" style="font-size:13px;text-align:center;margin:10px 0 0">بالضغط على تأكيد الطلب سيتواصل معك المتجر لتأكيد التوصيل.</p>
@@ -108,16 +125,17 @@
 @endsection
 
 @push('scripts')
+<script>window.mkTrack('InitiateCheckout', {value: {{ json_encode(round((float) $subtotal, 2)) }}, num: {{ (int) array_sum(array_column($lines, 'qty')) }}});</script>
 <script>
 (function () {
     var select = document.getElementById('region'); if (!select) return;
-    var sub = parseFloat(document.querySelector('[data-subtotal]').dataset.subtotal) || 0;
+    var subEl = document.querySelector('[data-subtotal]'), sub = (parseFloat(subEl.dataset.subtotal) || 0) - (parseFloat(subEl.dataset.discount) || 0), freeShip = subEl.dataset.freeship === '1';
     var fee = document.getElementById('fee'), total = document.getElementById('total'), hint = document.getElementById('zone-hint');
     var fmt = function (n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', {maximumFractionDigits: 2}) + ' ₪'; };
     function update() {
         var opt = select.options[select.selectedIndex];
         if (!opt || !opt.value) { fee.textContent = 'اختر المنطقة'; total.textContent = fmt(sub); hint.textContent = ''; return; }
-        var f = parseFloat(opt.dataset.fee) || 0;
+        var f = freeShip ? 0 : (parseFloat(opt.dataset.fee) || 0);
         fee.textContent = f > 0 ? fmt(f) : 'مجاناً';
         total.textContent = fmt(sub + f);
         hint.className = 'zone-hint'; hint.textContent = '';

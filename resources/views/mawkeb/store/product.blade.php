@@ -65,7 +65,7 @@
                 </div>
             @endif
 
-            <form id="buy-form" method="post" action="{{ $inline ? route('mawkeb.store.quick', $params + ['id' => $product['id']]) : route('mawkeb.store.cart.add', $params) }}" data-ajax="{{ $inline ? 'order' : 'cart' }}" novalidate>@csrf
+            <form id="buy-form" method="post" action="{{ $inline ? route('mawkeb.store.quick', $params + ['id' => $product['id']]) : route('mawkeb.store.cart.add', $params) }}" data-ajax="{{ $inline ? 'order' : 'cart' }}" @if($inline) data-lead="{{ route('mawkeb.store.lead', $params) }}" data-lead-product="{{ $product['id'] }}" @endif novalidate>@csrf
                 @unless($inline)<div data-alert-slot></div>@endunless
                 <input type="hidden" name="product" value="{{ $product['id'] }}">
                 <input type="hidden" name="token" value="{{ $token }}">
@@ -136,6 +136,10 @@
                             <div class="field @error('address') has-err @enderror"><label for="address">العنوان بالتفصيل</label><input id="address" name="address" autocomplete="street-address" required maxlength="160" placeholder="الحي، الشارع، أقرب معلم" value="{{ old('address') }}">@error('address')<div class="err">{{ $message }}</div>@enderror</div>
                         </div>
                         <div class="field"><label for="notes">ملاحظات <span class="muted">(اختياري)</span></label><input id="notes" name="notes" maxlength="500" value="{{ old('notes') }}"></div>
+                        <details class="coupon-inline" @if(old('coupon') || $errors->has('coupon')) open @endif>
+                            <summary>عندك كود خصم؟</summary>
+                            <div class="field @error('coupon') has-err @enderror" style="margin-top:8px"><label class="sr" for="coupon">كود الخصم</label><input id="coupon" name="coupon" dir="ltr" maxlength="40" autocomplete="off" placeholder="SALE10" value="{{ old('coupon') }}">@error('coupon')<p class="err">{{ $message }}</p>@else<p class="muted small" style="margin:4px 0 0">يُخصم من المبلغ عند تأكيد الطلب.</p>@enderror</div>
+                        </details>
                         <div class="sum">
                             <div class="sum-row"><span>المنتج</span><b class="num" id="sum-items">{{ $money($unit) }} ₪</b></div>
                             <div class="sum-row"><span>التوصيل</span><b class="num" id="sum-fee">اختر المنطقة</b></div>
@@ -236,6 +240,7 @@
 @endsection
 
 @push('scripts')
+<script>window.mkTrack('ViewContent', {value: {{ json_encode(round((float) ($product['price'] ?? 0), 2)) }}, ids: [@json((string) $product['id'])]});</script>
 <script>
 (function () {
     var track = document.getElementById('g-track');

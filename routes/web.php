@@ -149,6 +149,17 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::post('reviews/{id}', [$m, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
     });
 
+    // Marketing
+    Route::middleware('mawkeb.can:marketing')->group(function () {
+        $mk = \App\Http\Controllers\MawkebMarketingController::class;
+        Route::get('coupons', [$mk, 'coupons'])->name('mawkeb.coupons');
+        Route::post('coupons', [$mk, 'storeCoupon'])->middleware('throttle:30,1')->name('mawkeb.coupons.store');
+        Route::post('coupons/{id}/toggle', [$mk, 'toggleCoupon'])->whereNumber('id')->name('mawkeb.coupons.toggle');
+        Route::delete('coupons/{id}', [$mk, 'deleteCoupon'])->whereNumber('id')->name('mawkeb.coupons.destroy');
+        Route::get('abandoned', [$mk, 'abandoned'])->name('mawkeb.abandoned');
+        Route::post('abandoned/{id}/contacted', [$mk, 'contacted'])->whereNumber('id')->name('mawkeb.abandoned.contacted');
+    });
+
     // Store design
     Route::middleware('mawkeb.can:design')->group(function () use ($m) {
         Route::get('appearance', [$m, 'appearance'])->name('mawkeb.appearance');
@@ -162,8 +173,8 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::patch('settings/services', [$m, 'updateServices'])->name('mawkeb.services.update');
         Route::get('settings/protection', [\App\Http\Controllers\MawkebProtectionController::class, 'index'])->name('mawkeb.protection');
         Route::post('settings/protection', [\App\Http\Controllers\MawkebProtectionController::class, 'update'])->middleware('throttle:30,1')->name('mawkeb.protection.update');
-        Route::get('settings/{section}', [$s, 'show'])->where('section', 'general|policies|seo')->name('mawkeb.settings.section');
-        Route::patch('settings/{section}', [$s, 'update'])->where('section', 'general|policies|seo')->middleware('throttle:30,1')->name('mawkeb.settings.section.update');
+        Route::get('settings/{section}', [$s, 'show'])->where('section', 'general|policies|seo|pixels')->name('mawkeb.settings.section');
+        Route::patch('settings/{section}', [$s, 'update'])->where('section', 'general|policies|seo|pixels')->middleware('throttle:30,1')->name('mawkeb.settings.section.update');
     });
 
     // Team
@@ -205,6 +216,9 @@ Route::group($conf ?? [], function() {
     Route::get('order', [$store, 'checkout'])->name('mawkeb.store.checkout');
     Route::post('order', [$store, 'placeOrder'])->middleware('throttle:10,1')->name('mawkeb.store.order');
     Route::get('order/thanks', [$store, 'thanks'])->name('mawkeb.store.thanks');
+    Route::post('order/coupon', [$store, 'couponApply'])->middleware('throttle:20,1')->name('mawkeb.store.coupon');
+    Route::post('order/coupon/remove', [$store, 'couponRemove'])->middleware('throttle:20,1')->name('mawkeb.store.coupon.remove');
+    Route::post('order/lead', [$store, 'lead'])->middleware('throttle:30,1')->name('mawkeb.store.lead');
 });
 
 if( config( 'app.shop_multiroute' ) )

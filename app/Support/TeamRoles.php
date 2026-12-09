@@ -17,6 +17,7 @@ final class TeamRoles
         'products.view' => 'عرض المنتجات',
         'products.manage' => 'إضافة وتعديل المنتجات والأقسام والتقييمات',
         'design' => 'تصميم المتجر',
+        'marketing' => 'الكوبونات والسلات المتروكة',
         'settings' => 'إعدادات المتجر والتوصيل والدفع',
         'reports' => 'الإحصائيات وقيمة المبيعات',
         'team' => 'إدارة الفريق',
@@ -25,7 +26,7 @@ final class TeamRoles
     /** Role => [Arabic label, short description, permissions]. */
     public const ROLES = [
         'owner' => ['صاحب المتجر', 'كل الصلاحيات، ولا يمكن حذفه.', ['*']],
-        'manager' => ['مدير', 'كل شيء ما عدا إدارة الفريق.', ['orders.view', 'orders.manage', 'products.view', 'products.manage', 'design', 'settings', 'reports']],
+        'manager' => ['مدير', 'كل شيء ما عدا إدارة الفريق.', ['orders.view', 'orders.manage', 'products.view', 'products.manage', 'design', 'marketing', 'settings', 'reports']],
         'orders' => ['موظف طلبات', 'يتابع الطلبات ويحدّث حالتها ويجهّز الشحن.', ['orders.view', 'orders.manage', 'products.view']],
         'products' => ['موظف منتجات', 'يضيف المنتجات ويعدّلها ويدير الأقسام والتقييمات.', ['products.view', 'products.manage']],
         'viewer' => ['مشاهد', 'يشاهد الطلبات والمنتجات بدون تعديل.', ['orders.view', 'products.view']],

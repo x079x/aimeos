@@ -15,6 +15,7 @@ class MawkebSettingsController extends MawkebMerchantController
         'general' => ['معلومات المتجر', 'الاسم، نبذة، وطرق التواصل'],
         'policies' => ['السياسات', 'التوصيل والاستبدال والخصوصية'],
         'seo' => ['جوجل والمشاركة', 'كيف يظهر متجرك في البحث والروابط'],
+        'pixels' => ['البكسلات والتتبع', 'فيسبوك وتيك توك وجوجل أناليتكس'],
     ];
 
     public function index(Request $request)
@@ -67,11 +68,18 @@ class MawkebSettingsController extends MawkebMerchantController
                 'seo_title' => ['nullable', 'string', 'max:70'],
                 'seo_description' => ['nullable', 'string', 'max:160'],
             ],
+            'pixels' => [
+                'meta_pixel' => ['nullable', 'regex:/^\d{8,20}$/'],
+                'tiktok_pixel' => ['nullable', 'regex:/^[A-Za-z0-9]{10,30}$/'],
+                'ga4_id' => ['nullable', 'regex:/^G-[A-Za-z0-9]{4,16}$/i'],
+            ],
         ][$section];
         $data = $request->validate($rules, [
             'label.required' => 'اكتب اسم المتجر.',
             'whatsapp.regex' => 'رقم واتساب غير صحيح.', 'phone.regex' => 'رقم الهاتف غير صحيح.',
             'contact_email.email' => 'البريد الإلكتروني غير صحيح.',
+            'meta_pixel.regex' => 'رقم بكسل فيسبوك أرقام فقط، مثل 123456789012345.', 'tiktok_pixel.regex' => 'معرّف بكسل تيك توك حروف وأرقام إنجليزية فقط.',
+            'ga4_id.regex' => 'معرّف جوجل أناليتكس يبدأ بـ G- مثل G-AB12CD34EF.',
             'seo_title.max' => 'العنوان أطول من 70 حرفاً.', 'seo_description.max' => 'الوصف أطول من 160 حرفاً.',
         ]);
         foreach (['instagram', 'facebook', 'tiktok'] as $key) {
@@ -87,6 +95,7 @@ class MawkebSettingsController extends MawkebMerchantController
             $brand[$key] = match ($key) {
                 'whatsapp', 'phone' => StoreBrand::phone($value),
                 'instagram', 'facebook', 'tiktok' => StoreBrand::handle($value),
+                'tiktok_pixel', 'ga4_id' => strtoupper(trim($value)),
                 default => trim(strip_tags($value)),
             };
         }

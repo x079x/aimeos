@@ -69,6 +69,31 @@
                 </div>
             </section>
         @endforeach
+    @elseif($section === 'pixels')
+        <div class="section-head"><h2>البكسلات والتتبع</h2><p>اربط متجرك بإعلاناتك لتعرف أي إعلان جاب طلبات. ضع المعرّف فقط، ونحن نضيف الكود ونرسل الأحداث.</p></div>
+        <section class="panel">
+            @foreach([
+                'meta_pixel' => ['بكسل فيسبوك وإنستغرام (Meta)', '123456789012345', 'من مدير الأحداث في فيسبوك: Events Manager ← Data sources ← رقم الـ Pixel ID.'],
+                'tiktok_pixel' => ['بكسل تيك توك', 'C1A2B3C4D5E6F7G8H9I0', 'من TikTok Ads Manager ← Assets ← Events ← Pixel ID.'],
+                'ga4_id' => ['جوجل أناليتكس 4', 'G-AB12CD34EF', 'من Google Analytics ← Admin ← Data streams ← Measurement ID.'],
+            ] as $key => [$label, $ph, $help])
+                <div class="field @error($key) has-err @enderror" @if($loop->last) style="margin-bottom:0" @endif>
+                    <label for="{{ $key }}">{{ $label }}</label>
+                    <input id="{{ $key }}" name="{{ $key }}" dir="ltr" maxlength="30" value="{{ $v($key) }}" placeholder="{{ $ph }}" autocomplete="off">
+                    @error($key)<p class="error">{{ $message }}</p>@else<p class="help">{{ $help }}</p>@enderror
+                </div>
+            @endforeach
+        </section>
+        <section class="panel">
+            <h3>الأحداث التي نرسلها</h3>
+            <dl class="kv" style="margin-top:10px">
+                <dt>PageView</dt><dd>كل صفحة في المتجر</dd>
+                <dt>ViewContent</dt><dd>فتح صفحة منتج، مع السعر</dd>
+                <dt>AddToCart</dt><dd>إضافة منتج إلى السلة</dd>
+                <dt>InitiateCheckout</dt><dd>فتح صفحة إتمام الطلب</dd>
+                <dt>Purchase</dt><dd>مرة واحدة لكل طلب مؤكَّد، مع المبلغ ورقم الطلب. لا يتكرر عند تحديث صفحة الشكر.</dd>
+            </dl>
+        </section>
     @else
         <div class="section-head"><h2>جوجل والمشاركة</h2><p>كيف يظهر متجرك في نتائج البحث وعند مشاركة الرابط على واتساب وفيسبوك.</p></div>
         <section class="panel">

@@ -169,6 +169,7 @@ class StorefrontController extends Controller
                 'ok' => true,
                 'count' => Storefront::basketCount(),
                 'drawer' => view('mawkeb.store.partials.cart-drawer', ['site' => Storefront::site(), 'added' => $product['name']])->render(),
+                'track' => ['ids' => [(string) $product['id']], 'value' => round((float) ($product['price'] ?? 0) * (int) ($data['qty'] ?? 1), 2)],
             ]);
         }
         return back()->with('cart_added', $product['name']);
@@ -200,9 +201,11 @@ class StorefrontController extends Controller
 
     public function checkout(Request $request, string $locale, string $site)
     {
-        $lines = Storefront::lines(Storefront::basket());
+        $basket = Storefront::basket();
+        $lines = Storefront::lines($basket);
         return $this->view('checkout', [
             'lines' => $lines,
+            'coupon' => Storefront::coupon($basket),
             'subtotal' => array_sum(array_column($lines, 'total')),
             'zones' => Storefront::zones(),
             'codEnabled' => Storefront::codService() !== null,
@@ -245,6 +248,13 @@ class StorefrontController extends Controller
             $basket->clear()->addProduct($product['item'], (float) $qty, [], $config)->save();
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
             return $this->fail($request, $back, ['qty' => 'الكمية المطلوبة غير متوفرة حالياً. قلّل الكمية وحاول مرة أخرى.'], true);
+        }
+        if ($request->filled('coupon')) {
+            try {
+                $basket->addCoupon(strtoupper(trim(mb_substr((string) $request->input('coupon'), 0, 40))))->save();
+            } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
+                return $this->fail($request, $back, ['coupon' => 'كود الخصم غير صالح أو منتهي أو لا ينطبق على طلبك.'], true);
+            }
         }
         return $this->submit($request, $locale, $site, $back);
     }
@@ -308,6 +318,9 @@ class StorefrontController extends Controller
             $order = $basketCntl->store();
             \App\Support\OrderRisk::record($siteId, (int) $order->getId(), $phone);
             \App\Support\VariantStock::take($siteId, (int) $order->getId());
+            \Illuminate\Support\Facades\DB::table('mawkeb_leads')->where('siteid', $siteId)
+                ->where(fn ($q) => $q->where('session_key', hash('sha256', $request->session()->getId()))->orWhere('phone', $phone))
+                ->whereNull('order_id')->update(['order_id' => (int) $order->getId(), 'updated_at' => now()]);
             $services->process($order, $cod->getId(), [
                 'payment.url-success' => route('mawkeb.store.thanks', $params),
                 'payment.url-self' => $backUrl,
@@ -385,5 +398,66 @@ class StorefrontController extends Controller
             ->setOrderProductId((string) $orderProduct->id)->setName(strip_tags($data['review_name']))
             ->setRating((int) $data['rating'])->setComment(trim(strip_tags((string) ($data['comment'] ?? ''))))->setStatus(0));
         return redirect($back)->with('review_sent', true);
+    }
+
+    /* ------------------------------------------------------------------ coupons */
+
+    public function couponApply(Request $request, string $locale, string $site)
+    {
+        $data = $request->validate(['coupon' => ['required', 'string', 'max:40']], ['coupon.required' => 'اكتب كود الخصم.']);
+        $code = strtoupper(trim($data['coupon']));
+        $back = route('mawkeb.store.checkout', ['locale' => $locale, 'site' => $site]);
+        $basket = \Aimeos\Controller\Frontend::create(Storefront::context(), 'basket');
+        try {
+            foreach ($basket->get()->getCoupons()->keys()->all() as $old) { $basket->deleteCoupon($old); }
+            $basket->addCoupon($code)->save();
+        } catch (\Aimeos\Controller\Frontend\Basket\Exception $e) {
+            $msg = $e->getCode() === 429 ? 'محاولات كثيرة. حاول بعد قليل.' : 'كود الخصم غير صالح أو منتهي أو لا ينطبق على طلبك.';
+            return $this->fail($request, $back, ['coupon' => $msg]);
+        } catch (\Aimeos\MShop\Exception $e) {
+            return $this->fail($request, $back, ['coupon' => 'كود الخصم غير صالح أو منتهي أو لا ينطبق على طلبك.']);
+        }
+        return $this->go($request, $back);
+    }
+
+    public function couponRemove(Request $request, string $locale, string $site)
+    {
+        $basket = \Aimeos\Controller\Frontend::create(Storefront::context(), 'basket');
+        foreach ($basket->get()->getCoupons()->keys()->all() as $old) { $basket->deleteCoupon($old); }
+        $basket->save();
+        return $this->go($request, route('mawkeb.store.checkout', ['locale' => $locale, 'site' => $site]));
+    }
+
+    /* ------------------------------------------------------------------ abandoned checkouts */
+
+    /** Saves what the shopper typed so far (name, phone, zone, cart) for the merchant to follow up. */
+    public function lead(Request $request, string $locale, string $site)
+    {
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:80'], 'phone' => ['required', 'string', 'max:20'],
+            'region' => ['nullable', 'string', 'max:40'], 'product' => ['nullable', 'integer'], 'qty' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $phone = \App\Support\Phone::normalize($data['phone']);
+        if (!$phone) { return response()->json(['ok' => false], 422); }
+        $zones = Storefront::zones();
+        $items = []; $total = 0.0;
+        if (!empty($data['product']) && ($product = Storefront::product((string) $data['product']))) {
+            $qty = (int) ($data['qty'] ?? 1);
+            $items[] = $product['name'].' × '.$qty;
+            $total = (float) ($product['price'] ?? 0) * $qty;
+        } else {
+            foreach (Storefront::lines(Storefront::basket()) as $line) {
+                $items[] = $line['name'].(count($line['options']) ? ' ('.implode('/', $line['options']).')' : '').' × '.$line['qty'];
+                $total += (float) $line['total'];
+            }
+        }
+        if (!$items) { return response()->json(['ok' => false], 422); }
+        \Illuminate\Support\Facades\DB::table('mawkeb_leads')->updateOrInsert(
+            ['siteid' => Storefront::site()->getSiteId(), 'session_key' => hash('sha256', $request->session()->getId())],
+            ['name' => $data['name'] ? mb_substr(strip_tags($data['name']), 0, 80) : null, 'phone' => $phone,
+                'zone' => isset($zones[$data['region'] ?? '']) ? $zones[$data['region']]['label'] : null,
+                'items' => implode('، ', $items), 'total' => round($total, 2), 'order_id' => null, 'updated_at' => now(), 'created_at' => now()]
+        );
+        return response()->json(['ok' => true]);
     }
 }

@@ -23,4 +23,27 @@
         <a class="btn line" href="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $code]) }}">متابعة التسوق</a>
     </div>
 </div>
+@php
+    $bought = collect($last['products'] ?? [])->pluck('id')->map(fn ($i) => (string) $i)->all();
+    $firstProduct = $bought ? \App\Support\Storefront::product($bought[0]) : null;
+    $suggest = collect(\App\Support\Storefront::products(null, 'new', 1, 12, $firstProduct['categories'][0]['id'] ?? null)['items'])
+        ->reject(fn ($p) => in_array((string) $p['id'], $bought, true) || !$p['in_stock'])->take(4);
+    if ($suggest->count() < 4) {
+        $suggest = $suggest->merge(collect(\App\Support\Storefront::products(null, 'new', 1, 12)['items'])->reject(fn ($p) => in_array((string) $p['id'], $bought, true) || !$p['in_stock']))->unique('id')->take(4);
+    }
+@endphp
+@if($suggest->count())
+    <section class="sec" aria-labelledby="more-title" style="padding-top:8px">
+        <div class="wrap">
+            <div class="block-head"><h2 id="more-title">قد يعجبك أيضاً</h2></div>
+            <div class="grid">@foreach($suggest as $p)@include('mawkeb.store.partials.card')@endforeach</div>
+        </div>
+    </section>
+@endif
 @endsection
+
+@if($firstView && !empty($last['id']))
+@push('scripts')
+<script>window.mkTrack('Purchase', {value: {{ json_encode(round((float) ($last['total'] ?? 0), 2)) }}, ids: @json(collect($last['products'] ?? [])->pluck('id')->values()), num: {{ (int) collect($last['products'] ?? [])->sum('qty') }}, eventId: @json('order-'.$last['id'])});</script>
+@endpush
+@endif

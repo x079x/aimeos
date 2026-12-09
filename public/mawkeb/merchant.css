@@ -526,3 +526,4 @@ button.store-switch{width:100%;background:none;font:inherit;color:inherit;cursor
 .vgrid tbody th{text-align:right}
 .vgrid td input{width:84px;min-height:36px;text-align:center;padding:4px 6px}
 input.is-computed{background:var(--bg);color:var(--ink-2)}
+.coupon-code{font:700 14px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px;background:var(--bg);padding:2px 8px;border-radius:5px}
