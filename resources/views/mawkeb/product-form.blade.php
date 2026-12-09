@@ -91,6 +91,14 @@
                     @endforeach
                 </div>
             </div>
+            <details class="size-guide-edit" @if(old('size_guide', $sizeGuide ?? '')) open @endif>
+                <summary>دليل المقاسات لهذا المنتج <span class="muted">(اختياري)</span></summary>
+                <div class="field" style="margin:10px 0 0">
+                    <label class="sr" for="size_guide">دليل المقاسات</label>
+                    <textarea id="size_guide" name="size_guide" maxlength="2000" rows="5" placeholder="سطر لكل مقاس، والأعمدة مفصولة بـ | مثل:&#10;المقاس | الصدر | الطول&#10;M | 100 سم | 70 سم&#10;L | 106 سم | 72 سم">{{ old('size_guide', $sizeGuide ?? '') }}</textarea>
+                    <p class="help">إذا تركته فارغاً يظهر دليل المقاسات العام من الإعدادات ← السياسات (إن وُجد).</p>
+                </div>
+            </details>
             @php($variantRows = $variants ?? [])
             <div class="variants" data-variants='@json((object) $variantRows)'>
                 <input type="hidden" name="track_variants" value="0">

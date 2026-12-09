@@ -11,6 +11,7 @@
         'المتجر' => array_filter([
             'dashboard' => ['الرئيسية', 'home', route('mawkeb.dashboard'), true],
             'orders' => ['الطلبات', 'cart', $can('orders.view') ? route('mawkeb.orders') : null, $can('orders.view')],
+            'reports' => ['التقارير', 'chart', $can('reports') ? route('mawkeb.reports') : null, $can('reports')],
             'products' => ['المنتجات', 'box', $can('products.view') ? route('mawkeb.products') : null, $can('products.view')],
             'categories' => ['الأقسام', 'grid', $can('products.view') ? route('mawkeb.categories') : null, $can('products.view')],
             'reviews' => ['التقييمات', 'star', $can('products.view') ? route('mawkeb.reviews') : null, $can('products.view')],
@@ -65,7 +66,7 @@
 <title>@yield('title') | متاجر موكب</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{{ asset('mawkeb/merchant.css') }}?v=7">
+<link rel="stylesheet" href="{{ asset('mawkeb/merchant.css') }}?v=8">
 </head>
 @php($mkDenied = collect(array_keys(TeamRoles::PERMISSIONS))->reject(fn ($p) => TeamRoles::can($mkUser, $p))->values())
 <body data-denied="{{ $mkDenied->implode(' ') }}">
@@ -173,7 +174,7 @@
 
 <nav class="tabbar" aria-label="التنقل">
     @foreach($mkTabs as $key => [$label, $icon, $href])
-        <a href="{{ $href }}" @if($mkActive === $key || ($key === 'products' && in_array($mkActive, ['categories', 'reviews'], true)) || ($key === 'settings' && $mkActive === 'appearance')) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ $label }}</a>
+        <a href="{{ $href }}" @if($mkActive === $key || ($key === 'products' && in_array($mkActive, ['categories', 'reviews', 'coupons', 'abandoned'], true)) || ($key === 'settings' && $mkActive === 'appearance')) aria-current="page" @endif>@include('mawkeb.partials.icon', ['name' => $icon]){{ $label }}</a>
     @endforeach
     <button type="button" data-nav-open aria-controls="nav">@include('mawkeb.partials.icon', ['name' => 'menu'])المزيد</button>
 </nav>

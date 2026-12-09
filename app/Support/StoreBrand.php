@@ -26,6 +26,23 @@ final class StoreBrand
         'El Messiri' => '400;500;700', 'Reem Kufi' => '400;500;700', 'Noto Naskh Arabic' => '400;500;700', 'Amiri' => '400;700',
     ];
 
+    /** Home page sections a merchant can reorder or hide ("products" is always shown). */
+    public const HOME_SECTIONS = [
+        'hero' => 'البانر الرئيسي', 'usp' => 'شريط المزايا (الدفع عند الاستلام، التوصيل)', 'categories' => 'الأقسام بالصور',
+        'offers' => 'العروض', 'story' => 'عن المتجر', 'products' => 'كل المنتجات', 'help' => 'السياسات والمساعدة',
+    ];
+
+    /** Ordered list of visible home sections. */
+    public static function homeSections(array $brand): array
+    {
+        $saved = array_values(array_filter((array) ($brand['home_sections'] ?? []), fn ($k) => is_string($k) && isset(self::HOME_SECTIONS[$k])));
+        if (!$saved) {
+            return array_keys(self::HOME_SECTIONS);
+        }
+        if (!in_array('products', $saved, true)) { $saved[] = 'products'; }
+        return array_values(array_unique($saved));
+    }
+
     public static function fontUrl(string $font): string
     {
         $font = isset(self::FONTS[$font]) ? $font : 'Tajawal';
@@ -67,6 +84,8 @@ final class StoreBrand
             'shipping_policy' => $text('shipping_policy', 3000),
             'return_policy' => $text('return_policy', 3000),
             'privacy_policy' => $text('privacy_policy', 5000),
+            'size_guide' => $text('size_guide', 2000),
+            'home_sections' => array_values(array_filter((array) ($config['home_sections'] ?? []), 'is_string')),
             'contact_email' => filter_var($config['contact_email'] ?? '', FILTER_VALIDATE_EMAIL) ?: '',
             'meta_pixel' => preg_match('/^\d{8,20}$/', (string) ($config['meta_pixel'] ?? '')) ? (string) $config['meta_pixel'] : '',
             'tiktok_pixel' => preg_match('/^[A-Z0-9]{10,30}$/', (string) ($config['tiktok_pixel'] ?? '')) ? (string) $config['tiktok_pixel'] : '',

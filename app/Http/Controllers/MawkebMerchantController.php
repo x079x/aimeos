@@ -212,6 +212,11 @@ class MawkebMerchantController extends Controller
         foreach (['font', 'buttons', 'cards', 'order_form'] as $key) { $brand[$key] = $data[$key]; }
         $brand['mobile_cols'] = (int) $data['mobile_cols'];
         foreach (['show_trust', 'show_reviews', 'show_categories'] as $key) { $brand[$key] = !empty($data[$key]); }
+        if ($request->has('home_form')) {
+            $shown = (array) $request->input('home_show', []);
+            $brand['home_sections'] = array_values(array_filter((array) $request->input('home_sections', []),
+                fn ($k) => is_string($k) && isset(\App\Support\StoreBrand::HOME_SECTIONS[$k]) && ($k === 'products' || !empty($shown[$k]))));
+        }
         $existingSlides = array_values((array) ($brand['slides'] ?? []));
         $slides = [];
         for ($i = 0; $i < 5; $i++) {
@@ -381,6 +386,7 @@ class MawkebMerchantController extends Controller
                 $config['mawkeb'] = array_merge((array) ($config['mawkeb'] ?? []), [
                     'offer_ends' => $request->filled('offer_ends') ? \Illuminate\Support\Carbon::parse($request->input('offer_ends'))->format('Y-m-d H:i:s') : null,
                     'badge' => mb_substr(trim(strip_tags((string) $request->input('badge'))), 0, 24),
+                    'size_guide' => mb_substr(trim(strip_tags((string) $request->input('size_guide'))), 0, 2000),
                 ]);
                 $item->setConfig($config);
             }
@@ -436,11 +442,12 @@ class MawkebMerchantController extends Controller
     {
         $site = $this->site($request);
         $rows = DB::table('mshop_catalog as c')->where('c.siteid', $site->siteid)->where('c.level', '>', 0)
-            ->select('c.id', 'c.label', 'c.status')
+            ->select('c.id', 'c.label', 'c.status', 'c.config')
             ->selectSub(DB::table('mshop_product_list as l')->selectRaw('count(*)')->where('l.domain', 'catalog')
                 ->whereColumn('l.siteid', 'c.siteid')->whereRaw('l.refid = CAST(c.id AS VARCHAR(36))'), 'products')
             ->orderBy('c.nleft')->get();
-        return view('mawkeb.categories', ['site' => $site, 'rows' => $rows, 'active' => 'products']);
+        foreach ($rows as $row) { $row->image = (json_decode((string) $row->config, true) ?: [])['mawkeb.image'] ?? null; }
+        return view('mawkeb.categories', ['site' => $site, 'rows' => $rows, 'active' => 'categories']);
     }
 
     public function categoriesStore(Request $request)
@@ -462,14 +469,27 @@ class MawkebMerchantController extends Controller
     public function categoriesUpdate(Request $request, string $id)
     {
         $site = $this->site($request);
-        $data = $request->validate(['label' => ['required', 'string', 'max:60'], 'status' => ['required', 'in:0,1']]);
+        $data = $request->validate([
+            'label' => ['required', 'string', 'max:60'], 'status' => ['required', 'in:0,1'],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:3072', 'dimensions:max_width=4000,max_height=4000'],
+            'remove_image' => ['nullable', 'in:1'],
+        ], ['image.image' => 'الصورة يجب أن تكون JPG أو PNG أو WebP.', 'image.max' => 'حجم الصورة أكبر من 3 ميغابايت.']);
         abort_unless(DB::table('mshop_catalog')->where('siteid', $site->siteid)->where('level', '>', 0)->where('id', $id)->exists(), 404);
         $context = app('aimeos.context')->get(false);
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($site->code, 'ar', 'ILS'));
         $manager = \Aimeos\MShop::create($context, 'catalog');
         $item = $manager->get($id);
         abort_unless($item->getSiteId() === (string) $site->siteid, 403);
-        $manager->save($item->setLabel(strip_tags($data['label']))->setStatus((int) $data['status']));
+        $config = $item->getConfig();
+        if ($file = $request->file('image')) {
+            $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$file->getMimeType()] ?? 'jpg';
+            $path = rtrim((string) $site->siteid, '.').'d/categories/cat-'.$item->getId().'-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(8)).'.'.$ext;
+            $context->fs('fs-media')->write($path, file_get_contents($file->getRealPath()));
+            $config['mawkeb.image'] = $path;
+        } elseif (!empty($data['remove_image'])) {
+            unset($config['mawkeb.image']);
+        }
+        $manager->save($item->setLabel(strip_tags($data['label']))->setStatus((int) $data['status'])->setConfig($config));
         $context->cache()->deleteByTags(['catalog']);
         return back()->with('success', 'تم حفظ القسم.');
     }
@@ -594,6 +614,7 @@ class MawkebMerchantController extends Controller
             'offer_ends' => ['nullable','date','after:now'],
             'badge' => ['nullable','string','max:24'],
             'track_variants' => ['nullable','in:0,1'],
+            'size_guide' => ['nullable','string','max:2000'],
             'variant_stock' => ['nullable','array','max:20'],
             'variant_stock.*' => ['array','max:20'],
             'variant_stock.*.*' => ['nullable','integer','min:0','max:1000000'],
@@ -648,9 +669,10 @@ class MawkebMerchantController extends Controller
         $mk = (array) ($optItem->getConfig()['mawkeb'] ?? []);
         $offerEnds = $mk['offer_ends'] ?? null;
         $badge = $mk['badge'] ?? '';
+        $sizeGuide = $mk['size_guide'] ?? '';
         $active = 'products';
         $variants = \App\Support\VariantStock::forProduct((string) $site->siteid, (int) $id);
-        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active','variants'));
+        return view('mawkeb.product-edit', compact('site','product','price','stock','description','descriptionEditable','categories','originalPrice','image','gallery','currentCategories','options','tiers','offerEnds','badge','active','variants','sizeGuide'));
     }
 
     public function updateProduct(Request $request, string $id)
@@ -677,6 +699,7 @@ class MawkebMerchantController extends Controller
             'offer_ends' => ['nullable','date','after:now'],
             'badge' => ['nullable','string','max:24'],
             'track_variants' => ['nullable','in:0,1'],
+            'size_guide' => ['nullable','string','max:2000'],
             'variant_stock' => ['nullable','array','max:20'],
             'variant_stock.*' => ['array','max:20'],
             'variant_stock.*.*' => ['nullable','integer','min:0','max:1000000'],

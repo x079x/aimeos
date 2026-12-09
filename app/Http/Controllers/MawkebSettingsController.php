@@ -63,6 +63,7 @@ class MawkebSettingsController extends MawkebMerchantController
                 'shipping_policy' => ['nullable', 'string', 'max:3000'],
                 'return_policy' => ['nullable', 'string', 'max:3000'],
                 'privacy_policy' => ['nullable', 'string', 'max:5000'],
+                'size_guide' => ['nullable', 'string', 'max:2000'],
             ],
             'seo' => [
                 'seo_title' => ['nullable', 'string', 'max:70'],

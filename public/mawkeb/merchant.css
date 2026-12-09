@@ -527,3 +527,33 @@ button.store-switch{width:100%;background:none;font:inherit;color:inherit;cursor
 .vgrid td input{width:84px;min-height:36px;text-align:center;padding:4px 6px}
 input.is-computed{background:var(--bg);color:var(--ink-2)}
 .coupon-code{font:700 14px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px;background:var(--bg);padding:2px 8px;border-radius:5px}
+.cat-card{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid var(--line-2);margin:0}
+.cat-card:last-of-type{border-bottom:0}
+.cat-thumb{width:56px;height:72px;border-radius:var(--r-m);overflow:hidden;background:var(--bg);border:1px dashed #d6d2cb;flex:none;cursor:pointer;display:grid;place-items:center;margin:0;color:var(--ink-3)}
+.cat-thumb img{width:100%;height:100%;object-fit:cover}
+.cat-thumb svg{width:20px;height:20px}
+.cat-thumb:hover{border-color:var(--orange)}
+.cat-main{flex:1;min-width:0}
+.cat-main input[name=label]{min-height:36px;font-weight:600}
+.cat-meta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:6px;font-size:12.5px}
+.switch.compact-inline{font-weight:500;font-size:12.5px;gap:8px}
+.switch.compact-inline input{width:32px;height:20px}
+.switch.compact-inline input::after{width:14px;height:14px}
+.switch.compact-inline input:checked::after{inset-inline-start:15px}
+.cat-actions{display:flex;gap:6px;align-items:center}
+@media (max-width:860px){.cat-card{padding:12px 16px;flex-wrap:wrap}.cat-actions{width:100%;justify-content:flex-end}}
+.size-guide-edit{margin-top:16px}.size-guide-edit summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.sortable{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden}
+.sortable li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 6px;border-bottom:1px solid var(--line-2);background:#fff}
+.sortable li:last-child{border-bottom:0}
+.sort-btns{display:flex}
+.sort-btns .icon-btn{width:30px;height:30px}
+.sort-btns .icon-btn:first-child svg{transform:rotate(180deg)}
+
+/* Reports: horizontal bars */
+.hbar{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line-2);font-size:13.5px}
+.hbar:last-child{border-bottom:0}
+.hb-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-track{height:8px;background:var(--line-2);border-radius:99px;overflow:hidden}
+.hb-track i{display:block;height:100%;background:var(--orange);border-radius:99px}
+.hb-val{color:var(--ink-2);white-space:nowrap}

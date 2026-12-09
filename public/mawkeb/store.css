@@ -547,3 +547,14 @@ details.acc p,details.info p{white-space:pre-line;color:var(--ink-2);padding:0 0
 .coupon-on svg{width:17px;height:17px}
 .link-btn{background:none;border:0;color:var(--ink-2);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}
 .coupon-inline{margin:2px 0 12px}.coupon-inline summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--ink-2)}
+.opt-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.opt-head b{font-size:14px;font-weight:600}
+.opt-group > .opt-head + .opts{margin-top:0}
+dialog.guide{border:0;border-radius:calc(var(--r) + 6px);padding:22px;max-width:min(560px,92vw);width:100%;box-shadow:0 30px 80px rgba(0,0,0,.25)}
+dialog.guide::backdrop{background:rgba(18,16,14,.45)}
+.guide-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.guide-head h2{font-size:19px}
+.guide-table{overflow-x:auto}
+.guide-table table{width:100%;border-collapse:collapse;font-size:14px}
+.guide-table th,.guide-table td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:center}
+.guide-table th{background:var(--paper);font-weight:700}

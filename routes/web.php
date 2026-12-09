@@ -119,6 +119,7 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::get('orders', [$m, 'orders'])->name('mawkeb.orders');
         Route::get('orders/{id}', [$m, 'orderDetails'])->whereNumber('id')->name('mawkeb.orders.show');
         Route::get('orders/{id}/shipment-draft', [$m, 'shipmentDraft'])->whereNumber('id')->name('mawkeb.orders.shipment');
+        Route::get('orders/{id}/print', [\App\Http\Controllers\MawkebReportsController::class, 'printOrder'])->whereNumber('id')->name('mawkeb.orders.print');
     });
     Route::middleware('mawkeb.can:orders.manage')->group(function () use ($m) {
         Route::patch('orders/{id}/delivery', [$m, 'updateDelivery'])->whereNumber('id')->name('mawkeb.orders.delivery');
@@ -148,6 +149,8 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::delete('categories/{id}', [$m, 'categoriesDestroy'])->whereNumber('id')->name('mawkeb.categories.destroy');
         Route::post('reviews/{id}', [$m, 'reviewsUpdate'])->whereNumber('id')->middleware('throttle:60,1')->name('mawkeb.reviews.update');
     });
+
+    Route::get('reports', [\App\Http\Controllers\MawkebReportsController::class, 'reports'])->middleware('mawkeb.can:reports')->name('mawkeb.reports');
 
     // Marketing
     Route::middleware('mawkeb.can:marketing')->group(function () {

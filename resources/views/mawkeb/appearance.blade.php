@@ -118,8 +118,25 @@
             <div class="field" style="margin-bottom:0">
                 <label for="announcement">شريط الإعلان <span class="muted">(اختياري)</span></label>
                 <input id="announcement" name="announcement" maxlength="140" value="{{ $v('announcement') }}" placeholder="مثال: خصم 10٪ على كل الطلبات هذا الأسبوع" data-preview="announcement">
-                <p class="help">سطر قصير يظهر أعلى المتجر.</p>
+                <p class="help">سطر قصير يظهر أعلى المتجر. افصل بين أكثر من رسالة بـ · لتتبدّل تلقائياً.</p>
             </div>
+        </section>
+
+        @php($homeOrder = \App\Support\StoreBrand::homeSections($brand))
+        @php($homeAll = array_merge($homeOrder, array_diff(array_keys(\App\Support\StoreBrand::HOME_SECTIONS), $homeOrder)))
+        <section class="panel">
+            <h2>ترتيب الصفحة الرئيسية</h2>
+            <p class="sub">رتّب الأقسام بالأسهم، وأخفِ ما لا تحتاجه. «كل المنتجات» يظهر دائماً.</p>
+            <input type="hidden" name="home_form" value="1">
+            <ol class="sortable" data-sortable>
+                @foreach($homeAll as $key)
+                    <li>
+                        <input type="hidden" name="home_sections[]" value="{{ $key }}">
+                        <label class="switch compact-inline"><input type="checkbox" name="home_show[{{ $key }}]" value="1" @checked(in_array($key, $homeOrder, true)) @disabled($key === 'products')><span>{{ \App\Support\StoreBrand::HOME_SECTIONS[$key] }}</span></label>
+                        <span class="sort-btns"><button type="button" class="icon-btn" data-move="-1" aria-label="تحريك للأعلى">@include('mawkeb.partials.icon', ['name' => 'chevron'])</button><button type="button" class="icon-btn" data-move="1" aria-label="تحريك للأسفل">@include('mawkeb.partials.icon', ['name' => 'chevron'])</button></span>
+                    </li>
+                @endforeach
+            </ol>
         </section>
     </div>
 
@@ -150,6 +167,17 @@
 @endsection
 
 @push('scripts')
+<script>
+document.querySelectorAll('[data-sortable]').forEach(function (list) {
+    list.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-move]'); if (!b) return;
+        var li = b.closest('li'), dir = +b.dataset.move;
+        if (dir < 0 && li.previousElementSibling) li.parentNode.insertBefore(li, li.previousElementSibling);
+        if (dir > 0 && li.nextElementSibling) li.parentNode.insertBefore(li.nextElementSibling, li);
+        b.focus();
+    });
+});
+</script>
 <script>
 (function () {
     var preview = document.getElementById('store-preview');

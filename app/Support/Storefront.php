@@ -77,6 +77,7 @@ final class Storefront
         }
         ksort($card['tiers']);
         $card['variants'] = VariantStock::forProduct(self::site()->getSiteId(), $card['id']);
+        $card['size_guide'] = trim((string) (($item->getConfig()['mawkeb'] ?? [])['size_guide'] ?? ''));
         $card['reviews'] = self::reviews($card['id']);
         $card['categories'] = $item->getRefItems('catalog')->map(fn ($c) => ['id' => (string) $c->getId(), 'label' => $c->getLabel(), 'level' => $c->getLevel()])
             ->filter(fn ($c) => $c['level'] > 0)->values()->all();
@@ -142,14 +143,16 @@ final class Storefront
         $siteId = self::context()->locale()->getSiteId();
         return DB::table('mshop_catalog as c')->where('c.siteid', $siteId)->where('c.level', '>', 0)->where('c.status', 1)
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('mshop_index_catalog as i')->whereColumn('i.siteid', 'c.siteid')->whereRaw('i.catid = CAST(c.id AS VARCHAR(36))'))
-            ->orderBy('c.nleft')->get(['c.id', 'c.label'])->map(fn ($c) => ['id' => (string) $c->id, 'label' => $c->label, 'slug' => self::slug($c->label) ?: 'c'])->all();
+            ->orderBy('c.nleft')->get(['c.id', 'c.label', 'c.config'])->map(fn ($c) => ['id' => (string) $c->id, 'label' => $c->label, 'slug' => self::slug($c->label) ?: 'c',
+                'image' => (($cfg = json_decode((string) $c->config, true) ?: [])['mawkeb.image'] ?? null) ? StoreBrand::mediaUrl($cfg['mawkeb.image']) : null])->all();
     }
 
-    /** Cover image per category: the newest product image in it (merchants need not upload one). */
+    /** Cover image per category: the merchant's own image, else the newest product image in it. */
     public static function categoryCovers(array $categories): array
     {
         $covers = [];
         foreach (array_slice($categories, 0, 12) as $c) {
+            if (!empty($c['image'])) { $covers[$c['id']] = $c['image']; continue; }
             $first = collect(self::products(null, 'new', 1, 6, $c['id'])['items'])->firstWhere('image');
             $covers[$c['id']] = $first['image'] ?? null;
         }

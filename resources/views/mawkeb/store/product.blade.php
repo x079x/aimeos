@@ -11,6 +11,8 @@
     $inline = $brand['order_form'] === 'inline' && $codEnabled && count($zones);
     $rev = $product['reviews'];
     $money = fn ($v) => \App\Support\Storefront::money((float) $v);
+    $sizeGuide = $product['size_guide'] !== '' ? $product['size_guide'] : (count($product['options']['size'] ?? []) ? (\App\Support\StoreBrand::from($siteItem)['size_guide'] ?? '') : '');
+    $guideRows = array_values(array_filter(array_map(fn ($l) => array_map('trim', explode('|', $l)), preg_split('/\r?\n/', $sizeGuide)), fn ($r) => implode('', $r) !== ''));
 @endphp
 @section('title', $product['name'])
 @section('description', \Illuminate\Support\Str::limit($product['description'], 155))
@@ -89,7 +91,7 @@
                 @foreach(['size' => 'المقاس', 'color' => 'اللون'] as $type => $label)
                     @if(count($product['options'][$type]))
                         <div class="opt-group @error($type) has-err @enderror">
-                            <b id="lbl-{{ $type }}">{{ $label }}</b>
+                            <div class="opt-head"><b id="lbl-{{ $type }}">{{ $label }}</b>@if($type === 'size' && $sizeGuide !== '')<button type="button" class="link-btn" data-open-guide>دليل المقاسات</button>@endif</div>
                             <div class="opts" role="radiogroup" aria-labelledby="lbl-{{ $type }}">
                                 @foreach($product['options'][$type] as $o)
                                     <label class="opt"><input type="radio" name="{{ $type }}" value="{{ $o['id'] }}" data-label="{{ mb_strtolower($o['label']) }}" required @checked(old($type) === $o['id'] || (count($product['options'][$type]) === 1))><span>@if($o['hex'])<i style="background:{{ $o['hex'] }}"></i>@endif{{ $o['label'] }}</span></label>
@@ -219,6 +221,20 @@
     </section>
 @endif
 
+@if($sizeGuide !== '')
+    <dialog class="guide" id="size-guide" aria-labelledby="guide-title">
+        <div class="guide-head"><h2 id="guide-title">دليل المقاسات</h2><button class="icon-btn" type="button" data-close-guide aria-label="إغلاق">@include('mawkeb.partials.icon', ['name' => 'close'])</button></div>
+        @if(count($guideRows) > 1 && count($guideRows[0]) > 1)
+            <div class="guide-table"><table>
+                <thead><tr>@foreach($guideRows[0] as $h)<th>{{ $h }}</th>@endforeach</tr></thead>
+                <tbody>@foreach(array_slice($guideRows, 1) as $r)<tr>@foreach($r as $c)<td>{{ $c }}</td>@endforeach</tr>@endforeach</tbody>
+            </table></div>
+        @else
+            <p style="white-space:pre-line">{{ $sizeGuide }}</p>
+        @endif
+        <p class="muted small" style="margin-top:14px">غير متأكد من مقاسك؟ راسل المتجر قبل الطلب.</p>
+    </dialog>
+@endif
 <div class="buybar">
     <div class="bb-info">
         <b class="num">@if($product['price'] !== null){{ $money($product['price']) }} ₪@endif</b>
@@ -304,6 +320,12 @@
         new IntersectionObserver(function (e) { past = !e[0].isIntersecting && e[0].boundingClientRect.top < 0; sync(); }).observe(document.querySelector('.pdp h1'));
         if (box) new IntersectionObserver(function (e) { formVisible = e[0].isIntersecting; sync(); }, {threshold: 0}).observe(box);
     } else if (bar) { bar.classList.add('show'); }
+    var guide = document.getElementById('size-guide');
+    if (guide && guide.showModal) {
+        document.querySelectorAll('[data-open-guide]').forEach(function (b) { b.addEventListener('click', function () { guide.showModal(); }); });
+        guide.querySelector('[data-close-guide]').addEventListener('click', function () { guide.close(); });
+        guide.addEventListener('click', function (e) { if (e.target === guide) guide.close(); });
+    }
     // Stock per size/colour: grey out what is sold out for the current choice.
     var variants = @json((object) ($product['variants'] ?? []));
     if (Object.keys(variants).length) {

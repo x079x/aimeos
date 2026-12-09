@@ -18,7 +18,10 @@
         <h1>الطلب رقم {{ $order->id }}</h1>
         <p class="num">{{ \Illuminate\Support\Carbon::parse($order->ctime)->format('Y/m/d H:i') }}</p>
     </div>
-    <span class="badge {{ $badge }}" style="font-size:15px;padding:6px 14px">{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="badge {{ $badge }}" style="font-size:15px;padding:6px 14px">{{ \App\Support\OrderStatus::deliveryLabel($d, $p) }}</span>
+        <a class="btn ghost small" href="{{ route('mawkeb.orders.print', ['id' => $order->id]) }}" target="_blank" rel="noopener">@include('mawkeb.partials.icon', ['name' => 'print'])طباعة</a>
+    </div>
 </div>
 
 @if($errors->any())<div class="notice bad" role="alert"><span>{{ $errors->first() }}</span></div>@endif
