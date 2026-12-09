@@ -57,7 +57,7 @@
                     </div>
                     <div class="field @error('phone') has-err @enderror">
                         <label for="phone">رقم الهاتف</label>
-                        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="20" value="{{ old('phone') }}">
+                        <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="14" data-local-phone aria-describedby="phone-hint" value="{{ old('phone') }}"><div class="hint" id="phone-hint">رقم الجوال المحلي، 10 أرقام يبدأ بـ 05</div>
                         @error('phone')<div class="err">{{ $message }}</div>@enderror
                     </div>
                 </div>

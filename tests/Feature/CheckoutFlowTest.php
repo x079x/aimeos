@@ -26,7 +26,9 @@ class CheckoutFlowTest extends MawkebTestCase
         $productId = $this->makeProduct($store, ['price' => '89']);
 
         $this->openProduct($store, $productId);
-        $this->quickOrder($store, $productId, ['phone' => '+970 599 111 222'])->assertOk()->assertJson(['ok' => true]);
+        // shoppers type the local number only; international prefixes are refused
+        $this->quickOrder($store, $productId, ['phone' => '+970599111222'])->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->quickOrder($store, $productId, ['phone' => '0599 111 222'])->assertOk()->assertJson(['ok' => true]);
 
         $order = $this->lastOrder($store);
         $this->assertNotNull($order);
@@ -58,7 +60,7 @@ class CheckoutFlowTest extends MawkebTestCase
         $this->actingAs($store['owner'])->post('/merchant/settings/protection', ['action' => 'limit', 'max_per_hour' => 1])->assertSessionHasNoErrors();
 
         $this->openProduct($store, $productId);
-        $this->quickOrder($store, $productId, ['phone' => '972599222333'])->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->quickOrder($store, $productId, ['phone' => '٠٥٩٩٢٢٢٣٣٣'])->assertStatus(422)->assertJsonValidationErrors('phone');
 
         $this->openProduct($store, $productId);
         $this->quickOrder($store, $productId, ['phone' => '0598444555'])->assertOk();

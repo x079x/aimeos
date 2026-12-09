@@ -122,7 +122,7 @@
                         <div data-alert-slot>@if($errors->has('checkout') || $errors->has('qty'))<div class="alert" role="alert">{{ $errors->first('checkout') ?: $errors->first('qty') }}</div>@endif</div>
                         <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
                         <div class="field @error('name') has-err @enderror"><label for="name">الاسم الكامل</label><input id="name" name="name" autocomplete="name" required maxlength="80" value="{{ old('name') }}">@error('name')<div class="err">{{ $message }}</div>@enderror</div>
-                        <div class="field @error('phone') has-err @enderror"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="20" value="{{ old('phone') }}">@error('phone')<div class="err">{{ $message }}</div>@enderror</div>
+                        <div class="field @error('phone') has-err @enderror"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" required maxlength="14" data-local-phone aria-describedby="phone-hint" value="{{ old('phone') }}"><div class="hint" id="phone-hint">رقم الجوال المحلي، 10 أرقام يبدأ بـ 05</div>@error('phone')<div class="err">{{ $message }}</div>@enderror</div>
                         <div class="field @error('region') has-err @enderror">
                             <label for="region">منطقة التوصيل</label>
                             <select id="region" name="region" required>
@@ -201,7 +201,7 @@
                 </div>
                 <div class="row2">
                     <div class="field"><label for="rv-order">رقم الطلب</label><input id="rv-order" name="order" inputmode="numeric" value="{{ old('order') }}" required></div>
-                    <div class="field"><label for="rv-phone">رقم الهاتف المستخدم في الطلب</label><input id="rv-phone" name="phone" type="tel" dir="ltr" style="text-align:right" value="{{ old('phone') }}" required></div>
+                    <div class="field"><label for="rv-phone">رقم الهاتف المستخدم في الطلب</label><input id="rv-phone" name="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="05XXXXXXXX" data-local-phone dir="ltr" style="text-align:right" value="{{ old('phone') }}" required></div>
                 </div>
                 <div class="field"><label for="rv-name">الاسم الظاهر</label><input id="rv-name" name="review_name" maxlength="60" value="{{ old('review_name') }}" required></div>
                 <div class="field"><label for="rv-comment">رأيك <span class="muted">(اختياري)</span></label><textarea id="rv-comment" name="comment" maxlength="600">{{ old('comment') }}</textarea></div>

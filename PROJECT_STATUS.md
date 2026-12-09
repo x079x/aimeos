@@ -112,7 +112,8 @@ with owner defaults West Bank 20, Jerusalem 30, Interior 70; MAWKEB WhatsApp num
   active, order) in Settings → delivery. New stores get the three defaults. Zones are Aimeos
   delivery services `mawkeb-z<hex>` (legacy `mawkeb-westbank|jerusalem|interior` still work);
   `MawkeBRegion` enforces that the address area matches the zone. `App\Support\DeliveryZones`.
-- Fake-order protection: phone normalization (`App\Support\Phone`, +970/+972/00/Arabic digits,
+- Fake-order protection: shoppers type the local mobile only (05XXXXXXXX, owner decision 2026-12-10;
+  `Phone::local`, Arabic digits ok, a pasted +970/+972 number is converted in the field;
   junk rejected), per-store blocklist, hourly per-phone limit (default 3), risk badges on orders,
   WhatsApp confirm message, "confirmed" flag. Settings → protection. `OrderRisk`.
 - Variant stock: per size/colour quantities (`mawkeb_variant_stock`); product stock = sum; sold-out

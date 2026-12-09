@@ -33,7 +33,7 @@
 @if($site->getIcon())<link rel="icon" href="{{ \App\Support\StoreBrand::mediaUrl($site->getIcon()) }}">@elseif($logo)<link rel="icon" href="{{ $logo }}">@endif
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\StoreBrand::fontUrl($brand['font']) }}">
-<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=7">
+<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=8">
 <style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }};--font:'{{ $brand['font'] }}'}</style>
 @include('mawkeb.store.partials.pixels')
 @stack('head')
@@ -253,13 +253,30 @@
         document.querySelectorAll('.cart-ico').forEach(function (a) { a.setAttribute('aria-label', 'السلة، ' + count + ' قطعة'); });
         if (!wasOpen) show('cart');
     }
+    // Mobile fields take the local number only (05XXXXXXXX): Arabic digits become Western digits,
+    // other characters are dropped, and a pasted +970/+972 number is turned into its local form.
+    document.addEventListener('input', function (e) {
+        var f = e.target.closest && e.target.closest('[data-local-phone]'); if (!f) return;
+        var d = f.value.replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); })
+            .replace(/[۰-۹]/g, function (c) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c); }).replace(/\D+/g, '');
+        var m = d.match(/^(?:00)?97[02](5\d{8})$/);
+        if (m) d = '0' + m[1];
+        // while an international prefix is being typed, wait for the full number before cutting
+        d = d.slice(0, /^(?:00|97)/.test(d) ? 14 : 10);
+        if (d !== f.value) f.value = d;
+    });
+    document.addEventListener('paste', function (e) {
+        var f = e.target.closest && e.target.closest('[data-local-phone]'); if (!f || !e.clipboardData) return;
+        var t = e.clipboardData.getData('text'); if (!/(?:\+|00)?97[02]/.test(t.replace(/[\s\-]/g, ''))) return;
+        e.preventDefault(); f.value = t; f.dispatchEvent(new Event('input', {bubbles: true}));
+    });
     // Abandoned checkout: remember name/phone/zone once a valid mobile is typed (merchant follows up).
     document.querySelectorAll('form[data-lead]').forEach(function (form) {
         var timer, last = '';
         var send = function () {
             var phone = (form.querySelector('[name=phone]') || {}).value || '';
             var digits = phone.replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D+/g, '');
-            if (!/^(0?5\d{8}|97[02]5\d{8})$/.test(digits)) return;
+            if (!/^05\d{8}$/.test(digits)) return;
             var fd = new FormData();
             fd.append('_token', form.querySelector('[name=_token]').value);
             ['name', 'phone', 'region'].forEach(function (n) { var el = form.querySelector('[name=' + n + ']'); if (el) fd.append(n, el.value); });

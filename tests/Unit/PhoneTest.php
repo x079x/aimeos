@@ -21,4 +21,14 @@ class PhoneTest extends TestCase
             $this->assertNull(Phone::normalize($raw), $raw);
         }
     }
+
+    public function test_shoppers_type_the_local_number_only(): void
+    {
+        $this->assertSame('0599123456', Phone::local('0599123456'));
+        $this->assertSame('0599123456', Phone::local('059 912 3456'));
+        $this->assertSame('0599123456', Phone::local('٠٥٩٩١٢٣٤٥٦'));
+        foreach (['+970599123456', '00972599123456', '972599123456', '599123456', '0500000000', '05991234567'] as $raw) {
+            $this->assertNull(Phone::local($raw), $raw);
+        }
+    }
 }

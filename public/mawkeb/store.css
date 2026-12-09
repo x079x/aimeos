@@ -558,3 +558,5 @@ dialog.guide::backdrop{background:rgba(18,16,14,.45)}
 .guide-table table{width:100%;border-collapse:collapse;font-size:14px}
 .guide-table th,.guide-table td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:center}
 .guide-table th{background:var(--paper);font-weight:700}
+.field .hint{color:var(--ink-3);font-size:12.5px;margin:6px 0 0;line-height:1.5}
+.field.has-err .hint{display:none}

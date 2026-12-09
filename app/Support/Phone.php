@@ -3,7 +3,8 @@ namespace App\Support;
 
 /**
  * Customer mobile numbers for Palestine / the 48 interior. Cash on delivery needs a reachable
- * mobile, so only mobile numbers are accepted: 05XXXXXXXX locally, or with +970 / +972.
+ * mobile, so only mobile numbers are accepted. Shoppers type the local form only (local());
+ * normalize() also understands +970 / +972 for numbers stored elsewhere (merchant input, history).
  * Pure functions (no framework), covered by deploy/check-phone.php.
  */
 final class Phone
@@ -32,6 +33,16 @@ final class Phone
             return null;
         }
         return $n;
+    }
+
+    /**
+     * Customer input: the local mobile number only, 05XXXXXXXX (10 digits). Spaces, dashes and
+     * Arabic-Indic digits are tolerated; +970 / +972 / 00 prefixes are not (owner decision).
+     */
+    public static function local(?string $raw): ?string
+    {
+        $n = preg_replace('/[\s\-().]+/', '', strtr(trim((string) $raw), self::DIGITS));
+        return preg_match('/^05\d{8}$/', $n) ? self::normalize($n) : null;
     }
 
     /** International digits for wa.me links: 059/056 are Palestinian (970), other 05x Israeli (972). */

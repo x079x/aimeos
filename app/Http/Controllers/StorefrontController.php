@@ -46,7 +46,7 @@ class StorefrontController extends Controller
         return validator($request->all(), [
             'name' => ['required', 'string', 'min:2', 'max:80'],
             'phone' => ['required', 'string', 'max:20', function ($attr, $value, $fail) {
-                if (\App\Support\Phone::normalize($value) === null) { $fail('رقم الجوال غير صحيح. اكتب رقماً مثل 0599123456'); }
+                if (\App\Support\Phone::local($value) === null) { $fail('اكتب رقم الجوال المحلي من 10 أرقام، مثل 0599123456'); }
             }],
             'region' => ['required', 'string', 'max:40', 'regex:/^mawkeb-[a-z0-9-]+$/'],
             'city' => ['required', 'string', 'min:2', 'max:60'],
@@ -288,7 +288,7 @@ class StorefrontController extends Controller
         if (!$cod) {
             return $fail('هذا المتجر لا يستقبل الطلبات حالياً.');
         }
-        $phone = \App\Support\Phone::normalize($data['phone']);
+        $phone = \App\Support\Phone::local($data['phone']);
         $siteId = Storefront::site()->getSiteId();
         if (\App\Support\OrderRisk::isBlocked($siteId, $phone)) {
             return $fail('لا يمكن إتمام الطلب من هذا الرقم. تواصل مع المتجر مباشرة.', 'phone');
@@ -437,7 +437,7 @@ class StorefrontController extends Controller
             'name' => ['nullable', 'string', 'max:80'], 'phone' => ['required', 'string', 'max:20'],
             'region' => ['nullable', 'string', 'max:40'], 'product' => ['nullable', 'integer'], 'qty' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
-        $phone = \App\Support\Phone::normalize($data['phone']);
+        $phone = \App\Support\Phone::local($data['phone']);
         if (!$phone) { return response()->json(['ok' => false], 422); }
         $zones = Storefront::zones();
         $items = []; $total = 0.0;
