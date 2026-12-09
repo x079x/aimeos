@@ -1,6 +1,6 @@
 # Project status — MAWKEB STORES
 
-_Last updated: 2026-12-08 (session 1, batch 3: storefront, checkout, store design, platform admin)_
+_Last updated: 2026-12-10 (batch 6: zones, fake-order protection, variant stock, sales tools, professional touches, tests)_
 
 Legend: **Implemented** (code exists) · **Deployed** (live on staging) · **Tested** (evidence
 in TESTING.md) · **Commercially ready** (none yet — see blockers).
@@ -64,7 +64,7 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   reviews page, 14-day orders chart.
 - Staging run: bag, 2-piece offer 160 + 20 delivery = 180 from the product page.
 
-## Batch 5 (in progress)
+## Batch 5 (deployed)
 - Fix: store fonts Almarai, IBM Plex Sans Arabic and Readex Pro never loaded (Google Fonts
   rejects a request with a weight the family lacks). `StoreBrand::FONT_WEIGHTS` + `fontUrl()`.
 - New fonts: El Messiri, Reem Kufi, Noto Naskh Arabic, Amiri.
@@ -105,6 +105,33 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
   hosts to be allowed in the agent's network settings.
 
+## Batch 6 (2026-12-10)
+Owner decisions: carrier (MAWKEB) integration goes last; delivery prices are merchant-controlled
+with owner defaults West Bank 20, Jerusalem 30, Interior 70; MAWKEB WhatsApp number postponed.
+- Delivery zones: merchant writes zones (name + main area westbank/jerusalem/interior + fee,
+  active, order) in Settings → delivery. New stores get the three defaults. Zones are Aimeos
+  delivery services `mawkeb-z<hex>` (legacy `mawkeb-westbank|jerusalem|interior` still work);
+  `MawkeBRegion` enforces that the address area matches the zone. `App\Support\DeliveryZones`.
+- Fake-order protection: phone normalization (`App\Support\Phone`, +970/+972/00/Arabic digits,
+  junk rejected), per-store blocklist, hourly per-phone limit (default 3), risk badges on orders,
+  WhatsApp confirm message, "confirmed" flag. Settings → protection. `OrderRisk`.
+- Variant stock: per size/colour quantities (`mawkeb_variant_stock`); product stock = sum; sold-out
+  combinations disabled on the product page; taken at order, released on cancel (idempotent).
+- Sales tools: native Aimeos coupons (percent, fixed, free shipping, minimum total) via the
+  `mawkeb-rebate` product; Meta/TikTok/GA4 pixels per store with Purchase fired only on the first
+  thank-you view (eventId `order-<id>`); abandoned checkouts (`mawkeb_leads`) with WhatsApp
+  follow-up; "you may also like" on the thank-you page.
+- Professional touches: category images, size guide (per product + store default, PDP dialog),
+  home section order/visibility (Design page), printable A5 order slip with COD amount,
+  Reports page (7/30/90/365 days: sales, AOV, delivery/cancel rates, daily chart, top products,
+  zones with failures, cities, coupons, recovered carts).
+- Tests: the 32 failing Breeze tests were rewritten for MAWKEB (locale/site-prefixed auth routes,
+  closed registration, verified-at-creation accounts, console account page). New feature tests:
+  checkout (zone fee, phone, blocklist, hourly limit, coupon, variant stock, Purchase once, leads),
+  delivery zones, team roles, tenant isolation, platform guard; unit tests for phone numbers.
+  `tests/MawkebTestCase` rebuilds a dedicated test DB (`MAWKEB_TEST_DB`, default `mawkeb_test`).
+  Tests found and fixed a latent bug: blocking a phone without a reason crashed.
+
 ## Known risks / bugs
 - Sessions were file-based and lost on every deploy; database sessions migration added —
   staging switched to `SESSION_DRIVER=database` in the same batch.
@@ -112,18 +139,15 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
   generic Aimeos look (not linked from the new storefront).
 - No platform admin exists on staging until `MAWKEB_PLATFORM_ADMINS` is set.
 - Test stores on staging: `mawkeb-e2e-test`, `mawkeb-e2e-test-two` (fictional data).
-- Old Breeze feature tests in `tests/Feature` do not match the multi-store setup and fail;
-  the E2E scripts and build checks are the current safety net.
 - Registration rollback path is implemented but not exercised by a test.
 - Timezone `Asia/Amman` vs `Asia/Hebron` — decide before commercial daily reports.
 - Platform admin lacks suspend/activate, audit log and shipment monitoring.
 
 ## External blockers
 1. MAWKEB/LogesTechs API documentation + sandbox credentials (INTEGRATION.md).
-2. Approved commercial delivery prices per region (test stores use synthetic fees).
+2. MAWKEB contact WhatsApp number for request-store / forgot-password buttons (`MAWKEB_CONTACT_WHATSAPP`).
 
 ## Next priorities
-1. Marketing pixels per store (Meta Pixel/CAPI, GA4, TikTok) with Purchase fired once.
-2. Product variants (sizes/colours) and categories management in the MAWKEB console.
-3. Real carrier driver + status sync as soon as documentation arrives.
-4. SMTP, then order-confirmation emails/WhatsApp templates.
+1. Real carrier driver + status sync (last, once documentation and sandbox arrive).
+2. Meta Conversions API (server-side) to complement the browser pixel.
+3. WhatsApp contact number, then order-confirmation templates.

@@ -2,31 +2,33 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Providers\RouteServiceProvider;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use App\Models\User;
+use Tests\MawkebTestCase;
 
-class RegistrationTest extends TestCase
+/** Public self-registration is closed by owner decision (MAWKEB_PUBLIC_REGISTRATION). */
+class RegistrationTest extends MawkebTestCase
 {
-    use RefreshDatabase;
-
-    public function test_registration_screen_can_be_rendered(): void
+    public function test_registration_page_explains_that_stores_are_created_by_mawkeb(): void
     {
-        $response = $this->get('/register');
-
-        $response->assertStatus(200);
+        $this->get('/ar/default/register')->assertOk()->assertDontSee('name="password_confirmation"', false);
     }
 
-    public function test_new_users_can_register(): void
+    public function test_registration_post_is_refused_while_registration_is_closed(): void
     {
-        $response = $this->post('/register', [
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ]);
+        $this->post('/ar/default/register', [
+            'name' => 'Test', 'email' => 'self-signup@example.test', 'store_name' => 'X', 'store_code' => 'self-signup',
+            'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123',
+        ])->assertForbidden();
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(RouteServiceProvider::HOME);
+        $this->assertGuest();
+        $this->assertFalse(User::where('email', 'self-signup@example.test')->exists());
+    }
+
+    public function test_accounts_created_by_the_platform_are_verified(): void
+    {
+        $store = $this->makeStore();
+
+        $this->assertTrue($store['owner']->hasVerifiedEmail());
+        $this->assertSame($store['siteid'], $store['owner']->siteid);
     }
 }

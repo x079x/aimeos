@@ -76,7 +76,7 @@ class MawkebProtectionController extends MawkebMerchantController
             if (!$phone) {
                 return back()->withInput()->withErrors(['phone' => 'رقم الجوال غير صحيح. مثال: 0599123456']);
             }
-            $this->insertBlock($request, $site, $phone, $data['reason'] ?: 'أضيف يدوياً');
+            $this->insertBlock($request, $site, $phone, ($data['reason'] ?? '') ?: 'أضيف يدوياً');
             return back()->with('success', 'تم حظر الرقم.');
         }
         if ($data['action'] === 'unblock') {

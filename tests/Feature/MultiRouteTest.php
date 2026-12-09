@@ -16,6 +16,9 @@ class MultiRouteTest extends TestCase
         // routes are built from the configuration when the application boots
         $app->afterBootstrapping(LoadConfiguration::class, function ($app) {
             $app['config']->set('app.shop_multiroute', true);
+            // these tests pin their own routing; MAWKEB's .env enables locale prefixes
+            $app['config']->set('app.shop_multilocale', false);
+            $app['config']->set('app.shop_multishop', false);
         });
 
         $app->make(Kernel::class)->bootstrap();

@@ -5,7 +5,7 @@
 |---|---|---|
 | PHP lint | `find app config routes database -name '*.php' -print0 \| xargs -0 -n1 php -l` | PHP |
 | Build checks | `php deploy/check-regions.php && php deploy/check-shipment.php` | PHP only (also run in `docker build`) |
-| PHPUnit | `php artisan test` | vendor + database |
+| PHPUnit | `php artisan test` | vendor + PostgreSQL; feature tests use a dedicated DB `mawkeb_test` (override with `MAWKEB_TEST_DB`, name must contain `test`), rebuilt once per run with `migrate:fresh` + `aimeos:setup`. Create it once: `createdb -O mawkeb mawkeb_test`. Breeze/routing tests use `testing`. |
 | Runtime checks | `deploy/runtime-check.php` (start.sh) | deployed app |
 | HTTP checks | `deploy/http-check.php` (start.sh) | deployed app |
 
@@ -32,9 +32,15 @@ outbox retry/backoff state machine, mock-carrier idempotency (33 assertions on 2
 - `/ar/default` must not list merchant products (aggregation).
 - Merchant checkout must only offer that merchant's delivery/payment services.
 
-## Not yet automated (needs a running database in CI)
-Registration POST + rollback, login redirect for customers, merchant isolation on every
-route, order placement, stock reservation, outbox processing with the mock carrier.
+## Automated feature tests (tests/Feature)
+Login/logout, closed registration, signed verification links, password reset tokens, console
+account password/profile, team roles per route, tenant isolation (product/order/print/confirm
+404 for another store), platform guard, delivery zones (defaults, edit/add/remove, validation),
+storefront ordering (zone fee, phone normalization, blocklist, hourly limit, coupon, variant
+stock take/release, Purchase pixel once, abandoned-checkout conversion).
+
+## Not yet automated
+Registration rollback, outbox processing with the mock carrier, media uploads.
 
 ## Verified end-to-end runs (2026-12-08)
 
