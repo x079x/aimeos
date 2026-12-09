@@ -75,8 +75,10 @@ class StorefrontController extends Controller
         abort_unless($category, 404);
         $page = max(1, (int) $request->query('page', 1));
         $sort = in_array($request->query('sort'), ['new', 'price-asc', 'price-desc'], true) ? $request->query('sort') : 'new';
-        $result = Storefront::products(null, $sort, $page, 24, $id);
-        return $this->view('category', compact('category', 'result', 'page', 'sort'));
+        $filters = Storefront::filters($request->query());
+        $result = Storefront::products(null, $sort, $page, 24, $id, false, $filters);
+        $facets = Storefront::facets($id);
+        return $this->view('category', compact('category', 'result', 'page', 'sort', 'filters', 'facets'));
     }
 
     public function product(Request $request, string $locale, string $site, string $id)
@@ -328,7 +330,8 @@ class StorefrontController extends Controller
         DB::table('mawkeb_stock_alerts')->updateOrInsert([
             'siteid' => Storefront::site()->getSiteId(), 'prodid' => (int) $product['id'],
             'size' => mb_strtolower($label('size')), 'color' => mb_strtolower($label('color')), 'phone' => \App\Support\Phone::local($data['phone']),
-        ], ['name' => isset($data['name']) ? mb_substr(strip_tags($data['name']), 0, 80) : null, 'notified_at' => null, 'updated_at' => now(), 'created_at' => now()]);
+        ], array_filter(['name' => !empty($data['name']) ? mb_substr(strip_tags($data['name']), 0, 80) : null], fn ($v) => $v !== null)
+            + ['notified_at' => null, 'updated_at' => now(), 'created_at' => now()]);
         $msg = 'تم! سيتواصل معك المتجر عندما يتوفر المنتج.';
         return $request->expectsJson() ? response()->json(['ok' => true, 'message' => $msg]) : redirect($back)->with('notify_sent', $msg);
     }

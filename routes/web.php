@@ -180,10 +180,19 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::post('coupons/auto', [$mk, 'autoOffers'])->middleware('throttle:20,1')->name('mawkeb.coupons.auto');
         Route::get('abandoned', [$mk, 'abandoned'])->name('mawkeb.abandoned');
         Route::post('abandoned/{id}/contacted', [$mk, 'contacted'])->whereNumber('id')->name('mawkeb.abandoned.contacted');
+        Route::get('stock-alerts', [\App\Http\Controllers\MawkebPagesController::class, 'stockAlerts'])->name('mawkeb.stock-alerts');
+        Route::post('stock-alerts/{id}/done', [\App\Http\Controllers\MawkebPagesController::class, 'stockAlertDone'])->whereNumber('id')->name('mawkeb.stock-alerts.done');
     });
 
     // Store design
     Route::middleware('mawkeb.can:design')->group(function () use ($m) {
+        $pg = \App\Http\Controllers\MawkebPagesController::class;
+        Route::get('pages', [$pg, 'index'])->name('mawkeb.pages');
+        Route::post('pages', [$pg, 'store'])->middleware('throttle:30,1')->name('mawkeb.pages.store');
+        Route::get('pages/{id}/edit', [$pg, 'edit'])->whereNumber('id')->name('mawkeb.pages.edit');
+        Route::patch('pages/{id}', [$pg, 'update'])->whereNumber('id')->name('mawkeb.pages.update');
+        Route::post('pages/{id}/move', [$pg, 'move'])->whereNumber('id')->name('mawkeb.pages.move');
+        Route::delete('pages/{id}', [$pg, 'destroy'])->whereNumber('id')->name('mawkeb.pages.destroy');
         Route::get('appearance', [$m, 'appearance'])->name('mawkeb.appearance');
         Route::post('appearance', [$m, 'updateAppearance'])->middleware('throttle:20,1')->name('mawkeb.appearance.update');
     });

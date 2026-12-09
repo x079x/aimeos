@@ -27,6 +27,8 @@ final class Storefront
         $context = app('aimeos.context')->get(false);
         $context->setI18n(app('aimeos.i18n')->get(['ar', 'en']));
         $context->setLocale(\Aimeos\MShop::create($context, 'locale')->bootstrap($code, 'ar', 'ILS'));
+        // never let the binding outlive this request (long-running workers, tests)
+        app()->terminating(fn () => self::reset());
         return self::$override = $context;
     }
 
@@ -41,12 +43,18 @@ final class Storefront
     }
 
     /** @return array{items: array, total: int} */
-    public static function products(?string $search = null, string $sort = 'new', int $page = 1, int $size = 24, ?string $category = null, bool $onSale = false): array
+    public static function products(?string $search = null, string $sort = 'new', int $page = 1, int $size = 24, ?string $category = null, bool $onSale = false, array $filters = []): array
     {
         $cntl = \Aimeos\Controller\Frontend::create(self::context(), 'product')
             ->uses(['text', 'price', 'media', 'attribute'])
             ->compare('!=', 'product.code', Coupons::REBATE_CODE)
             ->slice(max(0, ($page - 1) * $size), $size);
+        if (($filters['min'] ?? null) !== null || ($filters['max'] ?? null) !== null) {
+            $cntl->price([(float) ($filters['min'] ?? 0), (float) ($filters['max'] ?? 999999)]);
+        }
+        if (!empty($filters['size']) || !empty($filters['color']) || !empty($filters['instock'])) {
+            $cntl->product(self::filteredIds($filters) ?: ['0']);
+        }
         if ($category !== null) {
             $cntl->category($category, 'default', \Aimeos\MW\Tree\Manager\Base::LEVEL_TREE);
         }
@@ -107,6 +115,48 @@ final class Storefront
         $card['categories'] = $item->getRefItems('catalog')->map(fn ($c) => ['id' => (string) $c->getId(), 'label' => $c->getLabel(), 'level' => $c->getLevel()])
             ->filter(fn ($c) => $c['level'] > 0)->values()->all();
         return $card;
+    }
+
+    /** Normalised shopper filters from the query string (labels lower-cased, prices non-negative). */
+    public static function filters(array $query): array
+    {
+        $num = fn ($v) => is_numeric($v) && (float) $v >= 0 ? (float) $v : null;
+        $list = fn ($v) => array_slice(array_values(array_unique(array_filter(array_map(fn ($x) => mb_strtolower(trim((string) $x)), (array) $v)))), 0, 20);
+        return ['min' => $num($query['min'] ?? null), 'max' => $num($query['max'] ?? null),
+            'size' => $list($query['size'] ?? []), 'color' => $list($query['color'] ?? []), 'instock' => !empty($query['instock'])];
+    }
+
+    /** Products of this store matching size/colour/in-stock filters. */
+    private static function filteredIds(array $f): array
+    {
+        $siteId = self::site()->getSiteId();
+        $q = DB::table('mshop_product as p')->where('p.siteid', $siteId);
+        foreach (['size', 'color'] as $type) {
+            if (empty($f[$type])) { continue; }
+            $q->whereIn('p.id', DB::table('mshop_product_list as l')->join('mshop_attribute as a', 'a.id', '=', DB::raw('CAST(l.refid AS INTEGER)'))
+                ->where('l.siteid', $siteId)->where('l.domain', 'attribute')->where('a.type', $type)->whereIn(DB::raw('lower(a.label)'), $f[$type])->select('l.parentid'));
+            // with per-variant stock, the chosen size/colour must still have pieces left
+            $q->where(fn ($w) => $w->whereNotExists(fn ($x) => $x->from('mawkeb_variant_stock as v')->whereColumn('v.prodid', 'p.id')->where('v.siteid', $siteId))
+                ->orWhereExists(fn ($x) => $x->from('mawkeb_variant_stock as v')->whereColumn('v.prodid', 'p.id')->where('v.siteid', $siteId)->where('v.qty', '>', 0)->whereIn('v.'.$type, $f[$type])));
+        }
+        if (!empty($f['instock'])) {
+            $q->whereNotExists(fn ($x) => $x->from('mshop_stock as s')->whereRaw('s.prodid = CAST(p.id AS VARCHAR)')->where('s.siteid', $siteId)->where('s.type', 'default')->where('s.stocklevel', '<=', 0));
+        }
+        return $q->limit(3000)->pluck('p.id')->map(fn ($v) => (string) $v)->all();
+    }
+
+    /** Sizes and colours on offer (optionally inside one category), for the filter panel. */
+    public static function facets(?string $category = null): array
+    {
+        $siteId = self::site()->getSiteId();
+        $q = DB::table('mshop_product_list as l')->join('mshop_attribute as a', 'a.id', '=', DB::raw('CAST(l.refid AS INTEGER)'))
+            ->join('mshop_product as p', 'p.id', '=', 'l.parentid')
+            ->where('l.siteid', $siteId)->where('l.domain', 'attribute')->where('p.status', 1)->whereIn('a.type', ['size', 'color']);
+        if ($category !== null) {
+            $q->whereIn('l.parentid', DB::table('mshop_product_list')->where('siteid', $siteId)->where('domain', 'catalog')->where('refid', $category)->select('parentid'));
+        }
+        $rows = $q->selectRaw('a.type, min(a.label) as label, count(distinct l.parentid) as n')->groupByRaw('a.type, lower(a.label)')->orderByDesc('n')->limit(80)->get();
+        return ['size' => $rows->where('type', 'size')->pluck('label')->values()->all(), 'color' => $rows->where('type', 'color')->pluck('label')->values()->all()];
     }
 
     /** Product cards for a list of ids of the current store, in the given order (missing ones skipped). */

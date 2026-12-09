@@ -413,7 +413,9 @@ class MawkebMerchantController extends Controller
             ->where('r.status', $status)
             ->orderByDesc('r.id')->paginate(25, ['r.id', 'r.name', 'r.rating', 'r.comment', 'r.response', 'r.status', 'r.ctime', 'r.customerid', 'p.label as product', 'p.id as product_id'])->withQueryString();
         $counts = DB::table('mshop_review')->where('siteid', $site->siteid)->where('domain', 'product')->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
-        return view('mawkeb.reviews', ['site' => $site, 'rows' => $rows, 'counts' => $counts, 'status' => $status, 'active' => 'products']);
+        $photos = DB::table('mawkeb_review_media')->where('siteid', $site->siteid)->whereIn('review_id', collect($rows->items())->pluck('id'))
+            ->get(['review_id', 'path'])->groupBy('review_id')->map(fn ($g) => $g->map(fn ($m) => \App\Support\StoreBrand::mediaUrl($m->path))->all());
+        return view('mawkeb.reviews', ['site' => $site, 'rows' => $rows, 'counts' => $counts, 'status' => $status, 'photos' => $photos, 'active' => 'products']);
     }
 
     public function reviewsUpdate(Request $request, string $id)
@@ -426,6 +428,10 @@ class MawkebMerchantController extends Controller
         $manager = \Aimeos\MShop::create($context, 'review');
         if ($data['action'] === 'delete') {
             $manager->delete($id);
+            foreach (DB::table('mawkeb_review_media')->where('siteid', $site->siteid)->where('review_id', (int) $id)->pluck('path') as $path) {
+                try { app('aimeos.context')->get(false)->fs('fs-media')->rm($path); } catch (\Throwable $e) { report($e); }
+            }
+            DB::table('mawkeb_review_media')->where('siteid', $site->siteid)->where('review_id', (int) $id)->delete();
             return back()->with('success', 'تم حذف التقييم.');
         }
         $item = $manager->get($id);

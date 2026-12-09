@@ -4,6 +4,8 @@
     $items = $result['items']; $pages = (int) ceil($result['total'] / 24);
     $base = route('mawkeb.store.category', ['locale' => 'ar', 'site' => $code, 'id' => $category['id'], 'slug' => $category['slug']]);
     $siblings = \App\Support\Storefront::categories();
+    $fq = array_filter(['min' => $filters['min'], 'max' => $filters['max'], 'size' => $filters['size'] ?: null, 'color' => $filters['color'] ?: null, 'instock' => $filters['instock'] ? 1 : null], fn ($v) => $v !== null);
+    $link = fn (array $extra) => $base.(($qs = http_build_query(array_filter($extra + $fq, fn ($v) => $v !== null))) ? '?'.$qs : '');
 @endphp
 @section('title', $category['label'])
 @section('content')
@@ -21,21 +23,21 @@
 </section>
 <section class="sec" style="padding-top:0">
     <div class="wrap">
-        @if($result['total'] > 1)
-            <div class="toolbar">
-                <span class="muted">ترتيب حسب</span>
+        <div class="toolbar">
+            @include('mawkeb.store.partials.filters', ['action' => $base, 'keep' => ['sort' => $sort === 'new' ? null : $sort]])
+            @if($result['total'] > 1)
                 <nav class="sort" aria-label="الترتيب">
                     @foreach(['new' => 'الأحدث', 'price-asc' => 'الأقل سعراً', 'price-desc' => 'الأعلى سعراً'] as $key => $label)
-                        <a href="{{ $base.($key === 'new' ? '' : '?sort='.$key) }}" @if($sort === $key) aria-current="true" @endif>{{ $label }}</a>
+                        <a href="{{ $link(['sort' => $key === 'new' ? null : $key]) }}" @if($sort === $key) aria-current="true" @endif>{{ $label }}</a>
                     @endforeach
                 </nav>
-            </div>
-        @endif
+            @endif
+        </div>
         @if(count($items))
             <div class="grid">@foreach($items as $p)@include('mawkeb.store.partials.card')@endforeach</div>
-            @include('mawkeb.store.partials.pager', ['url' => fn ($n) => $base.'?'.http_build_query(array_filter(['sort' => $sort === 'new' ? null : $sort, 'page' => $n > 1 ? $n : null]))])
+            @include('mawkeb.store.partials.pager', ['url' => fn ($n) => $link(['sort' => $sort === 'new' ? null : $sort, 'page' => $n > 1 ? $n : null])])
         @else
-            <div class="empty">@include('mawkeb.partials.icon', ['name' => 'box'])<b>لا توجد منتجات في هذا القسم بعد</b><a class="btn line" href="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $code]) }}">تصفّح كل المنتجات</a></div>
+            <div class="empty">@include('mawkeb.partials.icon', ['name' => 'box'])<b>{{ $fq ? 'لا توجد منتجات مطابقة للتصفية' : 'لا توجد منتجات في هذا القسم بعد' }}</b><a class="btn line" href="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $code]) }}">تصفّح كل المنتجات</a></div>
         @endif
     </div>
 </section>

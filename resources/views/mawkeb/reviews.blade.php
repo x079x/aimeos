@@ -19,6 +19,7 @@
                 </div>
             </div>
             @if($r->comment)<p style="margin:10px 0 0">{{ $r->comment }}</p>@endif
+            @if(!empty($photos[$r->id]))<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">@foreach($photos[$r->id] as $ph)<a href="{{ $ph }}" target="_blank" rel="noopener"><img src="{{ $ph }}" alt="صورة من الزبون" style="width:72px;height:72px;object-fit:cover;border-radius:8px"></a>@endforeach</div>@endif
             <form data-needs="products.manage" method="post" action="{{ route('mawkeb.reviews.update', ['id' => $r->id]) }}" style="display:flex;gap:8px;margin-top:10px">@csrf<input type="hidden" name="action" value="reply">
                 <input name="response" maxlength="500" value="{{ $r->response }}" placeholder="ردّك على الزبون (يظهر تحت التقييم)" aria-label="الرد">
                 <button class="btn small dark" type="submit">حفظ الرد</button>

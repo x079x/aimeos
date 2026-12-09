@@ -41,6 +41,7 @@ abstract class MawkebTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \App\Support\Storefront::reset();
 
         if (!self::$prepared) {
             $db = (string) config('database.connections.'.config('database.default').'.database');
@@ -53,6 +54,17 @@ abstract class MawkebTestCase extends TestCase
             Artisan::call('mawkeb:locale');
             self::$prepared = true;
         }
+    }
+
+    /**
+     * Each HTTP call starts with fresh Aimeos context/locale objects, like a new PHP request in
+     * production (they cache the store of the first request otherwise).
+     */
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
+    {
+        foreach (['aimeos.context', 'aimeos.locale', 'aimeos.config', 'aimeos.i18n'] as $id) { $this->app->forgetInstance($id); }
+        \App\Support\Storefront::reset();
+        return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
     }
 
     /** Creates a store with its owner account (the same path the platform console uses). */
@@ -89,6 +101,7 @@ abstract class MawkebTestCase extends TestCase
     protected function openProduct(array $store, int $productId): array
     {
         auth()->guard('web')->logout();
+        \App\Support\Storefront::reset();
         $response = $this->get('/ar/'.$store['code'].'/product/'.$productId)->assertOk();
 
         return $response->viewData('product');
@@ -97,6 +110,7 @@ abstract class MawkebTestCase extends TestCase
     /** "Order now" from the product page with JSON, as the storefront JS does. */
     protected function quickOrder(array $store, int $productId, array $fields = [])
     {
+        \App\Support\Storefront::reset();
         $token = session('mawkeb_checkout_token');
         $zones = \Illuminate\Support\Facades\DB::table('mshop_service')->where('siteid', $store['siteid'])->where('code', 'like', 'mawkeb-%')->where('type', 'delivery')
             ->orderBy('pos')->pluck('code')->all();

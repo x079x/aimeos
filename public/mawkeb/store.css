@@ -613,3 +613,22 @@ dialog.guide::backdrop{background:rgba(18,16,14,.45)}
 .track-steps li.here::before{background:var(--brand);color:var(--on-brand)}
 .track-items{margin:0;padding-inline-start:18px;color:var(--ink-2)}
 .track-total{display:flex;justify-content:space-between;border-top:1px solid var(--line-2);padding-top:12px}
+.filters{position:relative}
+.filters summary{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:1px solid var(--line);border-radius:99px;cursor:pointer;font-weight:600;font-size:14px;list-style:none}
+.filters summary::-webkit-details-marker{display:none}
+.filters summary svg{width:17px;height:17px}
+.filters-form{position:absolute;z-index:20;top:calc(100% + 8px);inset-inline-start:0;width:min(360px,calc(100vw - 40px));background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.12);padding:16px;display:grid;gap:14px}
+.filters-form fieldset{border:0;margin:0;padding:0}
+.filters-form legend{font-weight:700;font-size:13.5px;margin-bottom:8px}
+.price-range{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+.price-range input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.f-chips{display:flex;flex-wrap:wrap;gap:6px}
+.f-chips label{cursor:pointer}
+.f-chips input{position:absolute;opacity:0;pointer-events:none}
+.f-chips span{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;font-size:13px}
+.f-chips span i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.12)}
+.f-chips input:checked+span{border-color:var(--ink);background:var(--ink);color:#fff}
+.f-chips input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.f-check{display:flex;gap:8px;align-items:center;font-size:14px}
+.f-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

@@ -21,9 +21,11 @@
         'التسويق' => array_filter([
             'coupons' => ['كودات الخصم', 'tag', $can('marketing') ? route('mawkeb.coupons') : null, $can('marketing')],
             'abandoned' => ['سلات متروكة', 'bag', $can('marketing') ? route('mawkeb.abandoned') : null, $can('marketing')],
+            'stock-alerts' => ['بلغني عند التوفر', 'bell', $can('marketing') ? route('mawkeb.stock-alerts') : null, $can('marketing')],
         ], fn ($i) => $i[3]),
         'التخصيص' => array_filter([
             'appearance' => ['تصميم المتجر', 'brush', $can('design') ? route('mawkeb.appearance') : null, $can('design')],
+            'pages' => ['الصفحات والقوائم', 'link', $can('design') ? route('mawkeb.pages') : null, $can('design')],
             'settings' => ['الإعدادات', 'gear', route('mawkeb.account'), !$mkLocked],
         ], fn ($i) => $i[3]),
     ];

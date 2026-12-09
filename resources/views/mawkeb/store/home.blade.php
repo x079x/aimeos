@@ -7,7 +7,8 @@
     $q = trim((string) request('q', ''));
     $sort = in_array(request('sort'), ['new', 'price-asc', 'price-desc'], true) ? request('sort') : 'new';
     $page = max(1, (int) request('page', 1));
-    $result = \App\Support\Storefront::products($q, $sort, $page, 24);
+    $filters = \App\Support\Storefront::filters(request()->query());
+    $result = \App\Support\Storefront::products($q, $sort, $page, 24, null, false, $q !== '' ? $filters : []);
     $items = $result['items'];
     $pages = (int) ceil($result['total'] / 24);
     $landing = $q === '' && $page === 1;
