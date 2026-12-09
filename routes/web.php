@@ -177,6 +177,7 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant')->group(function ()
         Route::post('coupons', [$mk, 'storeCoupon'])->middleware('throttle:30,1')->name('mawkeb.coupons.store');
         Route::post('coupons/{id}/toggle', [$mk, 'toggleCoupon'])->whereNumber('id')->name('mawkeb.coupons.toggle');
         Route::delete('coupons/{id}', [$mk, 'deleteCoupon'])->whereNumber('id')->name('mawkeb.coupons.destroy');
+        Route::post('coupons/auto', [$mk, 'autoOffers'])->middleware('throttle:20,1')->name('mawkeb.coupons.auto');
         Route::get('abandoned', [$mk, 'abandoned'])->name('mawkeb.abandoned');
         Route::post('abandoned/{id}/contacted', [$mk, 'contacted'])->whereNumber('id')->name('mawkeb.abandoned.contacted');
     });
@@ -240,6 +241,11 @@ Route::group($conf ?? [], function() {
     Route::post('order/coupon', [$store, 'couponApply'])->middleware('throttle:20,1')->name('mawkeb.store.coupon');
     Route::post('order/coupon/remove', [$store, 'couponRemove'])->middleware('throttle:20,1')->name('mawkeb.store.coupon.remove');
     Route::post('order/lead', [$store, 'lead'])->middleware('throttle:30,1')->name('mawkeb.store.lead');
+    Route::post('product/{id}/notify', [$store, 'stockAlert'])->where('id', '[0-9]+')->middleware('throttle:10,1')->name('mawkeb.store.notify');
+    Route::get('cards', [$store, 'cards'])->middleware('throttle:60,1')->name('mawkeb.store.cards');
+    Route::get('favorites', [$store, 'favorites'])->name('mawkeb.store.favorites');
+    Route::match(['GET', 'POST'], 'track', [$store, 'track'])->middleware('throttle:15,1')->name('mawkeb.store.track');
+    Route::get('page/{slug}', [$store, 'page'])->where('slug', '[a-z0-9-]{1,80}')->name('mawkeb.store.page');
 });
 
 if( config( 'app.shop_multiroute' ) )

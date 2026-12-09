@@ -85,9 +85,14 @@ class StorefrontController extends Controller
         abort_unless($product, 404);
         $related = collect(Storefront::products(null, 'new', 1, 9, $product['categories'][0]['id'] ?? null)['items'])
             ->reject(fn ($p) => $p['id'] === $product['id'])->take(4)->values()->all();
+        $with = $product['related_ids'] ? Storefront::cardsFor($product['related_ids']) : [];
+        if ($with) {
+            $related = array_values(array_filter($related, fn ($p) => !in_array((int) $p['id'], $product['related_ids'], true)));
+        }
         return $this->view('product', [
-            'product' => $product, 'related' => $related, 'zones' => Storefront::zones(),
+            'product' => $product, 'related' => $related, 'with' => $with, 'zones' => Storefront::zones(),
             'codEnabled' => Storefront::codService() !== null, 'token' => $this->token($request),
+            'autoOffers' => \App\Support\AutoOffers::config(Storefront::site()),
         ]);
     }
 
@@ -135,6 +140,7 @@ class StorefrontController extends Controller
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
             return $this->fail($request, url()->previous(), ['cart' => 'تعذّر إضافة المنتج: الكمية المطلوبة غير متوفرة.']);
         }
+        \App\Support\AutoOffers::sync();
         if (!empty($data['buy'])) {
             return $this->go($request, route('mawkeb.store.checkout', ['locale' => $locale, 'site' => $site]));
         }
@@ -163,6 +169,7 @@ class StorefrontController extends Controller
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
             return $this->fail($request, url()->previous(), ['cart' => 'الكمية المطلوبة غير متوفرة.']);
         }
+        \App\Support\AutoOffers::sync();
         if ($request->expectsJson()) {
             return response()->json([
                 'ok' => true,
@@ -175,6 +182,7 @@ class StorefrontController extends Controller
 
     public function checkout(Request $request, string $locale, string $site)
     {
+        \App\Support\AutoOffers::sync();
         $basket = Storefront::basket();
         $lines = Storefront::lines($basket);
         return $this->view('checkout', [
@@ -184,6 +192,7 @@ class StorefrontController extends Controller
             'zones' => Storefront::zones(),
             'codEnabled' => Storefront::codService() !== null,
             'token' => $this->token($request),
+            'offers' => \App\Support\AutoOffers::config(Storefront::site()),
         ]);
     }
 
@@ -219,7 +228,14 @@ class StorefrontController extends Controller
         }
         $basket = \Aimeos\Controller\Frontend::create(Storefront::context(), 'basket');
         try {
-            $basket->clear()->addProduct($product['item'], (float) $qty, [], $config)->save();
+            $basket->clear()->addProduct($product['item'], (float) $qty, [], $config);
+            // "buy it with": only the merchant's picks for this product, without options, in stock
+            foreach (array_slice(array_unique(array_map('intval', (array) $request->input('with', []))), 0, 8) as $wid) {
+                if (!in_array($wid, $product['related_ids'], true)) { continue; }
+                $extra = Storefront::product((string) $wid);
+                if ($extra && $extra['in_stock'] && !$extra['has_options']) { $basket->addProduct($extra['item'], 1.0); }
+            }
+            $basket->save();
         } catch (\Aimeos\Controller\Frontend\Basket\Exception|\Aimeos\MShop\Exception $e) {
             return $this->fail($request, $back, ['qty' => 'الكمية المطلوبة غير متوفرة حالياً. قلّل الكمية وحاول مرة أخرى.'], true);
         }
@@ -293,6 +309,76 @@ class StorefrontController extends Controller
         return $this->go($request, route('mawkeb.store.thanks', $params));
     }
 
+    /** "Tell me when it is back": the merchant follows up by phone/WhatsApp (no automatic messages). */
+    public function stockAlert(Request $request, string $locale, string $site, string $id)
+    {
+        $product = ctype_digit($id) ? Storefront::product($id) : null;
+        abort_unless($product, 404);
+        $back = route('mawkeb.store.product', ['locale' => $locale, 'site' => $site, 'id' => $product['id'], 'slug' => $product['slug']]).'#notify';
+        $validator = validator($request->all(), [
+            'phone' => ['required', 'string', 'max:20', function ($a, $v, $fail) { if (!\App\Support\Phone::local($v)) { $fail('اكتب رقم الجوال المحلي من 10 أرقام، مثل 0599123456'); } }],
+            'name' => ['nullable', 'string', 'max:80'],
+            'size' => ['nullable', 'string', 'max:60'], 'color' => ['nullable', 'string', 'max:60'],
+        ], ['phone.required' => 'اكتب رقم جوالك.']);
+        if ($validator->fails()) {
+            return $this->fail($request, $back, $validator->errors()->toArray());
+        }
+        $data = $validator->validated();
+        $label = fn ($type) => collect($product['options'][$type] ?? [])->first(fn ($o) => mb_strtolower($o['label']) === mb_strtolower(trim((string) ($data[$type] ?? ''))))['label'] ?? '';
+        DB::table('mawkeb_stock_alerts')->updateOrInsert([
+            'siteid' => Storefront::site()->getSiteId(), 'prodid' => (int) $product['id'],
+            'size' => mb_strtolower($label('size')), 'color' => mb_strtolower($label('color')), 'phone' => \App\Support\Phone::local($data['phone']),
+        ], ['name' => isset($data['name']) ? mb_substr(strip_tags($data['name']), 0, 80) : null, 'notified_at' => null, 'updated_at' => now(), 'created_at' => now()]);
+        $msg = 'تم! سيتواصل معك المتجر عندما يتوفر المنتج.';
+        return $request->expectsJson() ? response()->json(['ok' => true, 'message' => $msg]) : redirect($back)->with('notify_sent', $msg);
+    }
+
+    /** Product cards for ids kept in the shopper's browser (favourites, recently viewed). */
+    public function cards(Request $request, string $locale, string $site)
+    {
+        $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids', '')))), 0, 24);
+        $cards = Storefront::cardsFor($ids);
+        return response()->view('mawkeb.store.partials.cards', ['cards' => $cards, 'siteItem' => Storefront::site()])->header('Cache-Control', 'private, max-age=60');
+    }
+
+    public function favorites(Request $request, string $locale, string $site)
+    {
+        return $this->view('favorites');
+    }
+
+    /** Order tracking with order number + the phone used in the order (both must match). */
+    public function track(Request $request, string $locale, string $site)
+    {
+        $result = null;
+        if ($request->isMethod('post')) {
+            $data = $request->validate([
+                'order' => ['required', 'integer', 'min:1'],
+                'phone' => ['required', 'string', 'max:20'],
+            ], ['order.required' => 'اكتب رقم الطلب.', 'phone.required' => 'اكتب رقم الجوال المستخدم في الطلب.']);
+            $siteId = Storefront::site()->getSiteId();
+            $phone = \App\Support\Phone::normalize($data['phone']);
+            $order = $phone ? DB::table('mshop_order as o')->join('mshop_order_address as a', fn ($j) => $j->on('a.parentid', '=', 'o.id')->on('a.siteid', '=', 'o.siteid'))
+                ->where('o.siteid', $siteId)->where('o.id', (int) $data['order'])->where('a.mobile', $phone)->where(\App\Support\OrderStatus::scope('o'))
+                ->first(['o.id', 'o.ctime', 'o.price', 'o.costs', 'o.statusdelivery', 'o.statuspayment', 'a.firstname', 'a.city']) : null;
+            if (!$order) {
+                return back()->withInput()->withErrors(['order' => 'لم نجد طلباً بهذا الرقم ورقم الجوال. تأكد من الرقمين.']);
+            }
+            $items = DB::table('mshop_order_product')->where('siteid', $siteId)->where('parentid', $order->id)->where('prodcode', '!=', \App\Support\Coupons::REBATE_CODE)
+                ->orderBy('pos')->get(['name', 'quantity']);
+            $shipment = \Illuminate\Support\Facades\Schema::hasTable('mawkeb_shipments') ? \App\Logistics\ShipmentOutbox::forOrder((string) $siteId, $order->id) : null;
+            $result = ['order' => $order, 'items' => $items,
+                'tracking' => $shipment && !empty($shipment->carrier_tracking_id) && in_array($shipment->state, ['submitted', 'synchronized'], true) ? $shipment->carrier_tracking_id : null];
+        }
+        return $this->view('track', ['result' => $result]);
+    }
+
+    public function page(Request $request, string $locale, string $site, string $slug)
+    {
+        $page = DB::table('mawkeb_pages')->where('siteid', Storefront::site()->getSiteId())->where('slug', $slug)->where('status', true)->whereNull('url')->first();
+        abort_unless($page, 404);
+        return $this->view('page', ['page' => $page]);
+    }
+
     public function thanks(Request $request, string $locale, string $site)
     {
         $last = $request->session()->get('mawkeb_last_order');
@@ -320,7 +406,9 @@ class StorefrontController extends Controller
             'rating' => ['required', 'integer', 'between:1,5'],
             'review_name' => ['required', 'string', 'max:60'],
             'comment' => ['nullable', 'string', 'max:600'],
-        ], ['rating.required' => 'اختر عدد النجوم.', 'order.required' => 'اكتب رقم طلبك.', 'review_name.required' => 'اكتب اسمك.', 'phone.required' => 'اكتب رقم الهاتف المستخدم في الطلب.']);
+            'photos' => ['nullable', 'array', 'max:3'],
+            'photos.*' => ['image', 'mimes:jpeg,png,webp', 'max:3072', 'dimensions:max_width=6000,max_height=6000'],
+        ], ['photos.max' => 'حتى 3 صور.', 'photos.*.image' => 'الصور JPG أو PNG فقط.', 'photos.*.max' => 'حجم الصورة حتى 3 ميغابايت.', 'rating.required' => 'اختر عدد النجوم.', 'order.required' => 'اكتب رقم طلبك.', 'review_name.required' => 'اكتب اسمك.', 'phone.required' => 'اكتب رقم الهاتف المستخدم في الطلب.']);
         if ($validator->fails()) {
             return redirect($back)->withInput()->withErrors($validator, 'review');
         }
@@ -342,9 +430,16 @@ class StorefrontController extends Controller
             return redirect($back)->withErrors(['order' => 'تم استلام تقييمك لهذا الطلب مسبقاً.'], 'review');
         }
         $manager = \Aimeos\MShop::create(Storefront::context(), 'review');
-        $manager->save($manager->create()->setDomain('product')->setRefId((string) $product['id'])->setCustomerId($customer)
+        $review = $manager->save($manager->create()->setDomain('product')->setRefId((string) $product['id'])->setCustomerId($customer)
             ->setOrderProductId((string) $orderProduct->id)->setName(strip_tags($data['review_name']))
             ->setRating((int) $data['rating'])->setComment(trim(strip_tags((string) ($data['comment'] ?? ''))))->setStatus(0));
+        foreach (array_slice((array) $request->file('photos', []), 0, 3) as $file) {
+            $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$file->getMimeType()] ?? null;
+            if (!$ext) { continue; }
+            $path = rtrim($siteId, '.').'d/reviews/r-'.$review->getId().'-'.Str::lower(Str::random(10)).'.'.$ext;
+            Storefront::context()->fs('fs-media')->write($path, file_get_contents($file->getRealPath()));
+            DB::table('mawkeb_review_media')->insert(['siteid' => $siteId, 'review_id' => (int) $review->getId(), 'path' => $path, 'created_at' => now(), 'updated_at' => now()]);
+        }
         return redirect($back)->with('review_sent', true);
     }
 

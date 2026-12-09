@@ -30,6 +30,7 @@ final class OrderPlacer
         $parts = preg_split('/\s+/u', trim($customer['name']), 2);
         $context = Storefront::context();
         $siteId = Storefront::site()->getSiteId();
+        AutoOffers::sync();
         $basketCntl = \Aimeos\Controller\Frontend::create($context, 'basket');
         if (!count($basketCntl->get()->getProducts())) {
             throw new \DomainException('السلة فارغة.');

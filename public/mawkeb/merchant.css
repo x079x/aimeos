@@ -601,3 +601,7 @@ input.is-computed{background:var(--bg);color:var(--ink-2)}
 .import-cols code{background:var(--line-2);padding:2px 8px;border-radius:6px;font-family:inherit;font-size:12.5px}
 .dropzone{display:grid;place-items:center;gap:6px;padding:28px;border:2px dashed var(--line);border-radius:var(--r-l);text-align:center;color:var(--ink-2)}
 .dropzone svg{width:28px;height:28px;color:var(--ink-3)}
+.auto-offers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:start;margin-top:10px}
+.auto-offers .field{margin:0}
+.auto-offers .btn{margin-top:26px}
+@media (max-width:760px){.auto-offers{grid-template-columns:1fr 1fr}}

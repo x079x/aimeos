@@ -94,12 +94,20 @@
         <aside class="summary">
             <section class="panel" aria-labelledby="sum-title">
                 <h2 id="sum-title"><span class="step">3</span>ملخص الطلب</h2>
-                <div class="sum-row"><span>المنتجات</span><b class="num" data-subtotal="{{ $subtotal }}" data-discount="{{ $coupon['discount'] ?? 0 }}" data-freeship="{{ !empty($coupon['free_shipping']) ? 1 : 0 }}">{{ \App\Support\Storefront::money($subtotal) }} ₪</b></div>
-                @if($coupon && $coupon['discount'] > 0)<div class="sum-row discount"><span>خصم <span class="ltr">{{ $coupon['code'] }}</span></span><b class="num">−{{ \App\Support\Storefront::money($coupon['discount']) }} ₪</b></div>@endif
+                @php($autoCoupon = $coupon && str_starts_with($coupon['code'], \App\Support\AutoOffers::PREFIX))
+                @php($afterDiscount = $subtotal - ($coupon['discount'] ?? 0))
+                @php($freeByOffer = ($offers['free_min'] ?? 0) > 0 && $afterDiscount >= $offers['free_min'])
+                <div class="sum-row"><span>المنتجات</span><b class="num" data-subtotal="{{ $subtotal }}" data-discount="{{ $coupon['discount'] ?? 0 }}" data-freeship="{{ !empty($coupon['free_shipping']) || $freeByOffer ? 1 : 0 }}">{{ \App\Support\Storefront::money($subtotal) }} ₪</b></div>
+                @if($coupon && $coupon['discount'] > 0)<div class="sum-row discount"><span>@if($autoCoupon)خصم {{ rtrim(rtrim(number_format($offers['percent'], 2), '0'), '.') }}٪ تلقائي@else خصم <span class="ltr">{{ $coupon['code'] }}</span>@endif</span><b class="num">−{{ \App\Support\Storefront::money($coupon['discount']) }} ₪</b></div>@endif
                 <div class="sum-row"><span>التوصيل</span><b class="num" id="fee">اختر المنطقة</b></div>
                 <div class="sum-row total"><span>المبلغ عند الاستلام</span><span class="num" id="total">{{ \App\Support\Storefront::money($subtotal - ($coupon['discount'] ?? 0)) }} ₪</span></div>
+                @if(($offers['free_min'] ?? 0) > 0 && !$freeByOffer && empty($coupon['free_shipping']))
+                    <p class="free-hint">@include('mawkeb.partials.icon', ['name' => 'truck'])أضف منتجات بقيمة {{ \App\Support\Storefront::money($offers['free_min'] - $afterDiscount) }} ₪ واحصل على توصيل مجاني.</p>
+                @elseif($freeByOffer)
+                    <p class="free-hint ok">@include('mawkeb.partials.icon', ['name' => 'check'])طلبك يستحق التوصيل المجاني.</p>
+                @endif
                 <div class="coupon-box">
-                    @if($coupon)
+                    @if($coupon && !$autoCoupon)
                         <form method="post" action="{{ route('mawkeb.store.coupon.remove', $params) }}" class="coupon-on">@csrf
                             <span>@include('mawkeb.partials.icon', ['name' => 'check'])الكود <b class="ltr">{{ $coupon['code'] }}</b> مفعّل{{ $coupon['free_shipping'] ? ': توصيل مجاني' : '' }}</span>
                             <button type="submit" class="link-btn">إزالة</button>

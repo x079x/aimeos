@@ -95,11 +95,29 @@ final class Storefront
         }
         ksort($card['tiers']);
         $card['variants'] = VariantStock::forProduct(self::site()->getSiteId(), $card['id']);
-        $card['size_guide'] = trim((string) (($item->getConfig()['mawkeb'] ?? [])['size_guide'] ?? ''));
+        $mk = (array) ($item->getConfig()['mawkeb'] ?? []);
+        $card['size_guide'] = trim((string) ($mk['size_guide'] ?? ''));
+        $card['specs'] = array_values(array_filter((array) ($mk['specs'] ?? []), fn ($r) => is_array($r) && count($r) === 2));
+        $card['tags'] = array_values(array_map('strval', (array) ($mk['tags'] ?? [])));
+        $card['seo_title'] = (string) ($mk['seo_title'] ?? '');
+        $card['seo_description'] = (string) ($mk['seo_description'] ?? '');
+        $card['related_ids'] = array_values(array_map('intval', (array) ($mk['related'] ?? [])));
+        $card['code'] = $item->getCode();
         $card['reviews'] = self::reviews($card['id']);
         $card['categories'] = $item->getRefItems('catalog')->map(fn ($c) => ['id' => (string) $c->getId(), 'label' => $c->getLabel(), 'level' => $c->getLevel()])
             ->filter(fn ($c) => $c['level'] > 0)->values()->all();
         return $card;
+    }
+
+    /** Product cards for a list of ids of the current store, in the given order (missing ones skipped). */
+    public static function cardsFor(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) { return []; }
+        $items = \Aimeos\Controller\Frontend::create(self::context(), 'product')->uses(['text', 'price', 'media', 'attribute'])
+            ->product(array_map('strval', $ids))->compare('!=', 'product.code', Coupons::REBATE_CODE)->slice(0, count($ids))->search();
+        $cards = collect(self::cards($items))->keyBy('id');
+        return array_values(array_filter(array_map(fn ($id) => $cards[(string) $id] ?? null, $ids)));
     }
 
     private static function cards(iterable $items): array
@@ -147,7 +165,10 @@ final class Storefront
     public static function reviews(string $productId): array
     {
         $rows = DB::table('mshop_review')->where('siteid', self::context()->locale()->getSiteId())->where('domain', 'product')
-            ->where('refid', $productId)->where('status', 1)->orderByDesc('id')->limit(30)->get(['name', 'rating', 'comment', 'response', 'ctime']);
+            ->where('refid', $productId)->where('status', 1)->orderByDesc('id')->limit(30)->get(['id', 'name', 'rating', 'comment', 'response', 'ctime']);
+        $media = DB::table('mawkeb_review_media')->where('siteid', self::context()->locale()->getSiteId())->whereIn('review_id', $rows->pluck('id'))
+            ->orderBy('id')->get(['review_id', 'path'])->groupBy('review_id');
+        foreach ($rows as $r) { $r->photos = ($media[$r->id] ?? collect())->map(fn ($m) => StoreBrand::mediaUrl($m->path))->all(); }
         return [
             'items' => $rows->all(),
             'count' => $rows->count(),

@@ -4,6 +4,22 @@
 <div class="page-head"><div><h1>كودات الخصم</h1><p>أعطِ زبائنك كوداً يكتبونه عند إتمام الطلب. مفيد لإعلانات المؤثرين والمناسبات.</p></div><a class="btn" href="#new">@include('mawkeb.partials.icon', ['name' => 'plus'])كود جديد</a></div>
 @if($errors->any())<div class="notice bad" role="alert"><span><b>لم يتم الحفظ.</b>راجع الحقول المظللة بالأحمر.</span></div>@endif
 <div class="stack">
+    <section class="panel">
+        <h2>عروض تلقائية بدون كود</h2>
+        <p class="sub">تُطبّق وحدها على كل زبون تنطبق عليه، وتظهر له في السلة وصفحة الطلب.</p>
+        <form method="post" action="{{ route('mawkeb.coupons.auto') }}" class="auto-offers">@csrf
+            <div class="field"><label for="free_shipping_min">توصيل مجاني للطلبات من</label><div class="money"><input id="free_shipping_min" class="num" type="number" step="1" min="0" name="free_shipping_min" value="{{ old('free_shipping_min', $offers['free_min'] ?: '') }}" placeholder="مثال: 200"></div><p class="help">اتركه فارغاً لإيقافه.</p></div>
+            <div class="field"><label for="discount_percent">خصم تلقائي ٪</label><input id="discount_percent" class="num" type="number" step="0.5" min="0" max="90" name="discount_percent" value="{{ old('discount_percent', $offers['percent'] ?: '') }}" placeholder="مثال: 10"></div>
+            <div class="field"><label for="discount_min">للطلبات من</label><div class="money"><input id="discount_min" class="num" type="number" step="1" min="0" name="discount_min" value="{{ old('discount_min', $offers['min'] ?: '') }}" placeholder="مثال: 300"></div></div>
+            <button class="btn dark" type="submit">حفظ</button>
+        </form>
+        @if($offers['free_min'] > 0 || $offers['percent'] > 0)
+            <p class="muted small" style="margin:8px 0 0">فعّال الآن:
+                @if($offers['free_min'] > 0) توصيل مجاني من {{ rtrim(rtrim(number_format($offers['free_min'], 2), '0'), '.') }} ₪.@endif
+                @if($offers['percent'] > 0) خصم {{ rtrim(rtrim(number_format($offers['percent'], 2), '0'), '.') }}٪@if($offers['min'] > 0) للطلبات من {{ rtrim(rtrim(number_format($offers['min'], 2), '0'), '.') }} ₪@endif.@endif
+                كود يكتبه الزبون يحل محل الخصم التلقائي.</p>
+        @endif
+    </section>
     <section class="panel flush">
         @if(count($coupons))
             <table class="table cards">

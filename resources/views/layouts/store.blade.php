@@ -17,6 +17,13 @@
     $currentCat = request()->routeIs('mawkeb.store.category') ? (string) request()->route('id') : null;
     $announcements = array_values(array_filter(array_map('trim', preg_split('/\s*[·|]\s*/u', (string) $brand['announcement']))));
     $money = fn ($v) => \App\Support\Storefront::money((float) $v);
+    $menuLinks = \Illuminate\Support\Facades\DB::table('mawkeb_pages')->where('siteid', $site->getSiteId())->where('status', true)->where('place', '!=', 'none')
+        ->orderBy('position')->orderBy('id')->limit(30)->get(['slug', 'title', 'url', 'place'])
+        ->map(fn ($l) => (object) ['title' => $l->title, 'place' => $l->place, 'href' => $l->url ?: route('mawkeb.store.page', $params + ['slug' => $l->slug]), 'external' => (bool) $l->url && !str_starts_with((string) $l->url, url('/'))]);
+    $headerLinks = $menuLinks->filter(fn ($l) => in_array($l->place, ['header', 'both'], true))->values();
+    $footerLinks = $menuLinks->filter(fn ($l) => in_array($l->place, ['footer', 'both'], true))->values();
+    $favUrl = route('mawkeb.store.favorites', $params);
+    $trackUrl = route('mawkeb.store.track', $params);
 @endphp
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -33,7 +40,7 @@
 @if($site->getIcon())<link rel="icon" href="{{ \App\Support\StoreBrand::mediaUrl($site->getIcon()) }}">@elseif($logo)<link rel="icon" href="{{ $logo }}">@endif
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\StoreBrand::fontUrl($brand['font']) }}">
-<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=8">
+<link rel="stylesheet" href="{{ asset('mawkeb/store.css') }}?v=9">
 <style>:root{--brand:{{ $brand['primary'] }};--brand-dark:{{ $brand['primary_dark'] }};--brand-soft:{{ $brand['primary_soft'] }};--on-brand:{{ $brand['on_primary'] }};--font:'{{ $brand['font'] }}'}</style>
 @include('mawkeb.store.partials.pixels')
 @stack('head')
@@ -54,7 +61,10 @@
             @if(count($navCats))
                 <nav class="hdr-nav" aria-label="الأقسام">
                     @foreach(array_slice($navCats, 0, 5) as $c)<a href="{{ $catUrl($c) }}" @if($currentCat === $c['id']) aria-current="page" @endif>{{ $c['label'] }}</a>@endforeach
+                    @foreach($headerLinks->take(3) as $l)<a href="{{ $l->href }}" @if($l->external) target="_blank" rel="noopener" @endif>{{ $l->title }}</a>@endforeach
                 </nav>
+            @elseif($headerLinks->count())
+                <nav class="hdr-nav" aria-label="روابط">@foreach($headerLinks->take(5) as $l)<a href="{{ $l->href }}" @if($l->external) target="_blank" rel="noopener" @endif>{{ $l->title }}</a>@endforeach</nav>
             @endif
         </div>
         <a class="brand" href="{{ $home }}" aria-label="{{ $storeName }}، الرئيسية">
@@ -62,6 +72,7 @@
         </a>
         <div class="hdr-end">
             <button class="icon-btn" type="button" data-open="search" aria-controls="search" aria-expanded="false" aria-label="بحث">@include('mawkeb.partials.icon', ['name' => 'search'])</button>
+            <a class="icon-btn fav-ico hide-xs" href="{{ $favUrl }}" aria-label="المفضلة">@include('mawkeb.partials.icon', ['name' => 'heart'])<b class="count num" data-fav-count hidden></b></a>
             <a class="icon-btn cart-ico" href="{{ $checkoutUrl }}" data-open="cart" aria-controls="cart" aria-label="السلة، {{ $cartCount }} قطعة">
                 @include('mawkeb.partials.icon', ['name' => 'bag'])
                 <b class="count num" @if(!$cartCount) hidden @endif>{{ $cartCount }}</b>
@@ -95,8 +106,12 @@
             <a href="{{ $home }}">الرئيسية @include('mawkeb.partials.icon', ['name' => 'back'])</a>
             <a href="{{ $home }}#products">كل المنتجات @include('mawkeb.partials.icon', ['name' => 'back'])</a>
             @foreach($navCats as $c)<a href="{{ $catUrl($c) }}" @if($currentCat === $c['id']) aria-current="page" @endif>{{ $c['label'] }} @include('mawkeb.partials.icon', ['name' => 'back'])</a>@endforeach
+            @foreach($headerLinks as $l)<a href="{{ $l->href }}" @if($l->external) target="_blank" rel="noopener" @endif>{{ $l->title }} @include('mawkeb.partials.icon', ['name' => 'back'])</a>@endforeach
         </nav>
         <div class="menu-sub">
+            <a href="{{ $favUrl }}">المفضلة</a>
+            <a href="{{ $trackUrl }}">تتبّع طلبك</a>
+            @foreach($footerLinks as $l)<a href="{{ $l->href }}" @if($l->external) target="_blank" rel="noopener" @endif>{{ $l->title }}</a>@endforeach
             @if($brand['shipping_policy'])<a href="{{ $home }}#policies">التوصيل والدفع</a>@endif
             @if($brand['return_policy'])<a href="{{ $home }}#policies">الاستبدال والاسترجاع</a>@endif
             <a href="{{ $checkoutUrl }}">سلة التسوق</a>
@@ -134,6 +149,9 @@
                 @if($brand['shipping_policy'])<li><a href="{{ $home }}#policies">التوصيل والدفع</a></li>@endif
                 @if($brand['return_policy'])<li><a href="{{ $home }}#policies">الاستبدال والاسترجاع</a></li>@endif
                 @if($brand['privacy_policy'])<li><a href="{{ $home }}#privacy">سياسة الخصوصية</a></li>@endif
+                <li><a href="{{ $trackUrl }}">تتبّع طلبك</a></li>
+                <li><a href="{{ $favUrl }}">المفضلة</a></li>
+                @foreach($footerLinks as $l)<li><a href="{{ $l->href }}" @if($l->external) target="_blank" rel="noopener" @endif>{{ $l->title }}</a></li>@endforeach
                 <li><a href="{{ $checkoutUrl }}">سلة التسوق</a></li>
             </ul>
         </details>
@@ -305,6 +323,7 @@
                 if (d.token) document.querySelectorAll('input[name=token]').forEach(function (i) { i.value = d.token; });
                 if (res.status === 200 && d.redirect) { leaving = true; window.location.href = d.redirect; return; }
                 if (res.status === 200 && d.drawer) { replaceCart(d.drawer, d.count || 0); if (d.track) window.mkTrack('AddToCart', d.track); return; }
+                if (res.status === 200 && d.message) { var ok = document.createElement('p'); ok.className = 'ok-note'; ok.setAttribute('role', 'status'); ok.textContent = d.message; form.replaceWith(ok); return; }
                 if (res.status === 419) { toast('انتهت الجلسة. حدّث الصفحة وحاول مرة أخرى.'); return; }
                 if (res.status === 422 && d.errors) { showErrors(form, d.errors); return; }
                 if (res.status === 429) { toast('محاولات كثيرة. انتظر دقيقة وحاول مرة أخرى.'); return; }
@@ -317,6 +336,38 @@
                 if (btn) { btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.innerHTML = label; }
             });
     });
+    // Favourites and recently viewed: kept in this browser only (no account needed).
+    var store = @json($code), favKey = 'mk-fav-' + store, recKey = 'mk-recent-' + store;
+    var read = function (k) { try { return JSON.parse(localStorage.getItem(k) || '[]').filter(function (x) { return /^\d+$/.test(String(x)); }).map(String); } catch (x) { return []; } };
+    var write = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (x) {} };
+    function paintFav() {
+        var favs = read(favKey);
+        document.querySelectorAll('[data-fav]').forEach(function (b) { var on = favs.indexOf(b.dataset.fav) > -1; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? 'إزالة من المفضلة' : 'أضف إلى المفضلة'); });
+        document.querySelectorAll('[data-fav-count]').forEach(function (c) { c.textContent = favs.length; c.hidden = !favs.length; });
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-fav]'); if (!b) return;
+        e.preventDefault(); e.stopPropagation();
+        var favs = read(favKey), i = favs.indexOf(b.dataset.fav);
+        if (i > -1) favs.splice(i, 1); else { favs.unshift(b.dataset.fav); toast('أُضيف إلى المفضلة'); }
+        write(favKey, favs.slice(0, 60)); paintFav();
+    });
+    paintFav();
+    function loadCards(box, ids, after) {
+        if (!ids.length) { after && after(0); return; }
+        fetch(box.dataset.src + '?ids=' + ids.join(','), {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+            var grid = box.querySelector('[data-cards]'); grid.innerHTML = html; paintFav(); after && after(grid.querySelectorAll('.card').length);
+        }).catch(function () {});
+    }
+    var recent = document.querySelector('[data-recent]');
+    if (recent) {
+        var cur = recent.dataset.current, list = read(recKey).filter(function (x) { return x !== cur; });
+        recent.dataset.src = recent.dataset.recent; recent.querySelector('[data-recent-grid]').setAttribute('data-cards', '');
+        loadCards(recent, list.slice(0, 8), function (n) { recent.hidden = !n; });
+        if (cur) write(recKey, [cur].concat(list).slice(0, 20));
+    }
+    var favPage = document.querySelector('[data-fav-page]');
+    if (favPage) { loadCards(favPage, read(favKey).slice(0, 24), function (n) { favPage.querySelector('[data-fav-empty]').hidden = !!n; }); }
     // header shadow once the page scrolls
     var hdr = document.getElementById('hdr');
     var onScroll = function () { hdr.classList.toggle('scrolled', window.scrollY > 8); };

@@ -7,6 +7,7 @@
                 @if(!empty($p['image2']))<img class="alt" src="{{ $p['image2'] }}" alt="" loading="lazy" decoding="async">@endif
             @else<span class="ph">@include('mawkeb.partials.icon', ['name' => 'image'])</span>@endif
         </a>
+        <button class="fav-btn card-fav" type="button" data-fav="{{ $p['id'] }}" aria-pressed="false" aria-label="أضف إلى المفضلة">@include('mawkeb.partials.icon', ['name' => 'heart'])</button>
         <div class="tags">
             @if(!$p['in_stock'])<span class="tag out">نفدت الكمية</span>
             @else

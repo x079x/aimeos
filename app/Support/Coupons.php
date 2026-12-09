@@ -73,7 +73,7 @@ final class Coupons
     public static function list(string $siteId): array
     {
         $rows = DB::table('mshop_coupon as c')->leftJoin('mshop_coupon_code as k', fn ($j) => $j->on('k.parentid', '=', 'c.id')->where('k.siteid', $siteId))
-            ->where('c.siteid', $siteId)->orderByDesc('c.id')
+            ->where('c.siteid', $siteId)->where(fn ($q) => $q->whereNull('k.code')->orWhere('k.code', 'not like', AutoOffers::PREFIX.'%'))->orderByDesc('c.id')
             ->get(['c.id', 'c.label', 'c.provider', 'c.config', 'c.end', 'c.status', 'c.ctime', 'k.code', 'k.count']);
         $used = DB::table('mshop_order_coupon as oc')->join('mshop_order as o', 'o.id', '=', 'oc.parentid')
             ->where('oc.siteid', $siteId)->where('o.siteid', $siteId)->where(OrderStatus::scope('o'))->where('o.statuspayment', '!=', OrderStatus::PAY_CANCELED)

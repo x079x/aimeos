@@ -18,7 +18,22 @@ class MawkebMarketingController extends MawkebMerchantController
     public function coupons(Request $request)
     {
         $site = $this->site($request);
-        return view('mawkeb.coupons', ['site' => $site, 'coupons' => Coupons::list((string) $site->siteid), 'types' => Coupons::TYPES, 'active' => 'coupons']);
+        $raw = DB::table('mshop_locale_site')->where('siteid', $site->siteid)->value('config');
+        $offers = \App\Support\AutoOffers::config((array) ((json_decode((string) $raw, true) ?: [])['mawkeb'] ?? []));
+        return view('mawkeb.coupons', ['site' => $site, 'coupons' => Coupons::list((string) $site->siteid), 'types' => Coupons::TYPES, 'offers' => $offers, 'active' => 'coupons']);
+    }
+
+    public function autoOffers(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'free_shipping_min' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:90'],
+            'discount_min' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+        ], ['discount_percent.max' => 'الخصم حتى 90٪.']);
+        $context = \App\Support\Storefront::forStore($site->code);
+        \App\Support\AutoOffers::save($context, $site, (float) ($data['free_shipping_min'] ?? 0), (float) ($data['discount_percent'] ?? 0), (float) ($data['discount_min'] ?? 0));
+        return back()->with('success', 'تم حفظ العروض التلقائية.');
     }
 
     public function storeCoupon(Request $request)
