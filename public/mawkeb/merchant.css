@@ -605,3 +605,4 @@ input.is-computed{background:var(--bg);color:var(--ink-2)}
 .auto-offers .field{margin:0}
 .auto-offers .btn{margin-top:26px}
 @media (max-width:760px){.auto-offers{grid-template-columns:1fr 1fr}}
+.copy-row{display:flex;gap:8px}.copy-row input{flex:1;min-width:0;font-size:13px}

@@ -18,6 +18,8 @@ Route::get('/ready', function() {
 });
 
 // for reverse proxies issuing TLS certificates on demand (e.g. Caddy "ask")
+Route::get('/robots.txt', [\App\Http\Controllers\FeedController::class, 'robots'])->name('mawkeb.robots');
+
 Route::get('/domain-check', function(\Illuminate\Http\Request $request) {
     return \App\Http\Middleware\TrustHosts::shop((string) $request->query('domain')) ? 'OK' : abort(404);
 });
@@ -255,6 +257,8 @@ Route::group($conf ?? [], function() {
     Route::get('favorites', [$store, 'favorites'])->name('mawkeb.store.favorites');
     Route::match(['GET', 'POST'], 'track', [$store, 'track'])->middleware('throttle:15,1')->name('mawkeb.store.track');
     Route::get('page/{slug}', [$store, 'page'])->where('slug', '[a-z0-9-]{1,80}')->name('mawkeb.store.page');
+    Route::get('feed/products.{format}', [\App\Http\Controllers\FeedController::class, 'products'])->where('format', 'xml|csv')->middleware('throttle:30,1')->name('mawkeb.store.feed');
+    Route::get('sitemap.xml', [\App\Http\Controllers\FeedController::class, 'sitemap'])->middleware('throttle:30,1')->name('mawkeb.store.sitemap');
 });
 
 if( config( 'app.shop_multiroute' ) )

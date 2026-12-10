@@ -119,6 +119,20 @@
                 <p class="serp-desc" data-seo-out="desc">{{ $v('seo_description') ?: ($brand['tagline'] ?: 'اطلب أونلاين وادفع نقداً عند الاستلام.') }}</p>
             </div>
         </section>
+        @php($feedParams = ['locale' => 'ar', 'site' => $item->getCode()])
+        <section class="panel">
+            <h3>روابط للإعلانات ومحركات البحث</h3>
+            <p class="sub">تتحدّث تلقائياً من منتجاتك المنشورة (كل 15 دقيقة). انسخ الرابط والصقه في المكان المذكور.</p>
+            @foreach([
+                ['feed-xml', 'كتالوج المنتجات: Google Merchant Center وفيسبوك/إنستغرام (Commerce Manager ← مصدر البيانات ← رابط مجدول)', route('mawkeb.store.feed', $feedParams + ['format' => 'xml'])],
+                ['feed-csv', 'نفس الكتالوج بصيغة CSV (لـ TikTok أو أي منصة تطلب ملفاً)', route('mawkeb.store.feed', $feedParams + ['format' => 'csv'])],
+                ['sitemap', 'خريطة الموقع: Google Search Console ← Sitemaps', route('mawkeb.store.sitemap', $feedParams)],
+            ] as [$fid, $flabel, $furl])
+                <div class="field"><label for="{{ $fid }}">{{ $flabel }}</label>
+                    <div class="copy-row"><input id="{{ $fid }}" value="{{ $furl }}" readonly dir="ltr"><button class="btn ghost small" type="button" data-copy="#{{ $fid }}">نسخ</button></div></div>
+            @endforeach
+            <p class="help">المنتج يدخل الكتالوج إذا كان منشوراً وله سعر وصورة.</p>
+        </section>
     @endif
 
     <div class="savebar">
