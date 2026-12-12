@@ -246,7 +246,8 @@ class MawkebMerchantController extends Controller
     {
         $site = $this->site($request);
         $q = trim((string) $request->query('q', ''));
-        $query = DB::table('mshop_product')->where('siteid', $site->siteid);
+        // the coupon rebate product is internal: never listed or counted
+        $query = DB::table('mshop_product')->where('siteid', $site->siteid)->where('code', '!=', \App\Support\Coupons::REBATE_CODE);
         if ($q !== '') {
             $query->where(function ($query) use ($q) {
                 $query->where('label', 'ilike', '%'.$q.'%')->orWhere('code', 'ilike', '%'.$q.'%');
@@ -257,7 +258,7 @@ class MawkebMerchantController extends Controller
         if ($status === 'draft') { $query->where('status', '<>', 1); }
         $rows = $query->orderByDesc('id')->paginate(25, ['id','code','label','status','instock','type'])->withQueryString();
         $extras = $this->productExtras($rows->pluck('id')->all(), (string) $site->siteid);
-        $totals = DB::table('mshop_product')->where('siteid', $site->siteid)
+        $totals = DB::table('mshop_product')->where('siteid', $site->siteid)->where('code', '!=', \App\Support\Coupons::REBATE_CODE)
             ->selectRaw('count(*) as total, sum(case when status = 1 then 1 else 0 end) as published')->first();
         return view('mawkeb.products', ['site'=>$site,'rows'=>$rows,'q'=>$q,'extras'=>$extras,'totals'=>$totals,'status'=>$status,'active'=>'products','categoryList'=>$this->categories($site)]);
     }

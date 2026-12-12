@@ -14,7 +14,7 @@ final class MerchantMetrics
 
     public static function forSite(string $siteId): array
     {
-        $products = DB::table('mshop_product')->where('siteid', $siteId);
+        $products = DB::table('mshop_product')->where('siteid', $siteId)->where('code', '!=', \App\Support\Coupons::REBATE_CODE);
         $all = fn () => DB::table('mshop_order')->where('siteid', $siteId)->where(OrderStatus::scope('mshop_order'));
         // Live orders: everything placed except cancelled ones.
         $orders = fn () => $all()->whereNotIn('statuspayment', [OrderStatus::PAY_DELETED, OrderStatus::PAY_CANCELED, OrderStatus::PAY_REFUSED]);
