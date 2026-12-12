@@ -35,7 +35,7 @@ class MawkebReportsController extends MawkebMerchantController
         $siteId = (string) $site->siteid;
         $days = in_array((int) $request->query('days'), [7, 30, 90, 365], true) ? (int) $request->query('days') : 30;
         $from = now()->subDays($days)->startOfDay();
-        $to = now();
+        $to = now()->addMinute(); // ctime has second precision: include orders placed this second
         $prevFrom = (clone $from)->subDays($days);
         $canceledSet = [OrderStatus::PAY_DELETED, OrderStatus::PAY_CANCELED, OrderStatus::PAY_REFUSED];
         $returnedSet = [OrderStatus::DELIVERY_REFUSED, OrderStatus::DELIVERY_RETURNED];

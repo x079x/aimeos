@@ -36,6 +36,11 @@ Aimeos *site*. Arabic/RTL by default, currency ILS, Cash on Delivery only.
 - `app/Support/MerchantMetrics.php` — dashboard statistics (real, site-scoped).
 - `app/Logistics/*` — carrier abstraction, mock carrier, outbox, retry state machine.
 - `app/Aimeos/MawkeBRegion.php` — delivery-service decorator that enforces regions.
+- `app/Support/OrderPlacer.php` — the one place that turns a basket into a COD order (storefront + manual orders).
+- `app/Http/Controllers/MawkebOrdersController.php` — customers, manual orders, order edit, inventory, alerts.
+- `app/Http/Controllers/MawkebCatalogController.php` — product CSV import/export, bulk prices.
+- `app/Http/Controllers/FeedController.php` — product feed, sitemap, robots.txt.
+- `tests/MawkebTestCase.php` — feature tests on a dedicated DB (`MAWKEB_TEST_DB`, default mawkeb_test).
 - `deploy/start.sh` — container start: migrate, Aimeos setup, checks, background worker.
 - `deploy/check-*.php` — dependency-free checks executed during `docker build`.
 

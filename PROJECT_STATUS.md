@@ -1,6 +1,6 @@
 # Project status — MAWKEB STORES
 
-_Last updated: 2026-12-10 (batch 6: zones, fake-order protection, variant stock, sales tools, professional touches, tests)_
+_Last updated: 2026-12-12 (batch 7: WooCommerce-style additions chosen by the owner)_
 
 Legend: **Implemented** (code exists) · **Deployed** (live on staging) · **Tested** (evidence
 in TESTING.md) · **Commercially ready** (none yet — see blockers).
@@ -104,6 +104,37 @@ MVP flow except the real carrier was run on staging on 2026-12-08 (TESTING.md).
 - Demo store `sadeem` (fictional fashion brand "سديم", 17 products, 6 categories) is seeded
   through the merchant UI by an out-of-repo script; product photos wait for the Unsplash/Pexels
   hosts to be allowed in the agent's network settings.
+
+## Batch 7 (2026-12-12): owner-chosen additions (items 1-17, 19, 20, 22, 24, 25)
+Merchant console
+- Customers (`/merchant/customers`): grouped by phone, orders/spent/delivered/returned, tags
+  (VIP, wholesale, needs confirmation), private notes, CSV export. `MawkebOrdersController`.
+- Manual orders (WhatsApp/phone/Instagram…) through the same `App\Support\OrderPlacer` as the
+  storefront (zone fee, COD, stock reservation, variant stock, order flags).
+- Order edit before dispatch: quantities, remove/add lines, customer, zone; stock is released and
+  re-reserved through Aimeos `unblock()/block()`; option to not restock removed pieces.
+  (Aimeos keeps rows of removed order products: they are deleted explicitly.)
+- Inventory page with low-stock threshold and quick stock editing (incl. size/colour rows).
+- Live new-order alerts in the console (poll every 30 s, toast + tone + pending badge) and
+  Telegram messages per store (`mawkeb:notify` in the worker; needs MAWKEB_TELEGRAM_BOT_TOKEN and
+  MAWKEB_TELEGRAM_BOT_USERNAME; each user links via a personal t.me deep link).
+- Reports: comparison with the previous period, CSV export; fixed delivered/returned status codes.
+- Products: CSV import (create/update by code, categories auto-created, sizes/colours, tags,
+  specs, https image URLs with private-host protection) and export; bulk price tools (sale %,
+  end sale, raise/lower %, fixed price; selected products or a category); specs, tags (indexed
+  as a keyword text for search), per-product SEO and "buy it with" picks.
+Storefront
+- Order tracking (order number + phone), automatic offers (free delivery threshold via the Aimeos
+  Shipping plugin; automatic % discount via a hidden AUTO- coupon synced on basket views),
+  filters (price, size, colour, in stock) on category and search, "buy it with" on the product
+  page, pages + header/footer links (safe mini-formatting, `PageText`), favourites and recently
+  viewed (browser storage), back-in-stock requests (merchant follows up on WhatsApp), review
+  photos, product JSON-LD and breadcrumbs.
+Google/Meta: product feed `/{locale}/{site}/feed/products.xml|csv` (Google Merchant RSS g:
+namespace, accepted by Meta), `/{locale}/{site}/sitemap.xml`, dynamic `/robots.txt`.
+Platform: reports across stores (CSV), store templates at creation (design, categories, FAQ;
+no products), store data export ZIP (no password hashes).
+Not done by owner choice: multi-language (18), custom domains (21), announcements (23).
 
 ## Batch 6 (2026-12-10)
 Owner decisions: carrier (MAWKEB) integration goes last; delivery prices are merchant-controlled
