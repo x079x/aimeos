@@ -35,12 +35,13 @@
     }
     if ($mkPlatform) {
         $mkTab = request()->routeIs('mawkeb.platform.store*') ? 'p-stores' : (request()->routeIs('mawkeb.platform.users*') ? 'p-users'
-            : (request()->routeIs('mawkeb.platform.shipments') ? 'p-shipments' : (request()->routeIs('mawkeb.platform.audit') ? 'p-audit' : 'p-overview')));
+            : (request()->routeIs('mawkeb.platform.shipments') ? 'p-shipments' : (request()->routeIs('mawkeb.platform.audit') ? 'p-audit' : (request()->routeIs('mawkeb.platform.reports') ? 'p-reports' : 'p-overview'))));
         $mkActive = $mkTab;
         $mkGroups = [
             'إدارة المنصة' => [
                 'p-overview' => ['نظرة عامة', 'home', route('mawkeb.platform')],
                 'p-stores' => ['المتاجر', 'store', route('mawkeb.platform.stores')],
+                'p-reports' => ['التقارير', 'chart', route('mawkeb.platform.reports')],
                 'p-users' => ['الحسابات', 'users', route('mawkeb.platform.users')],
                 'p-shipments' => ['الشحنات', 'truck', route('mawkeb.platform.shipments')],
                 'p-audit' => ['سجل العمليات', 'shield', route('mawkeb.platform.audit')],

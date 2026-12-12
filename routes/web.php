@@ -108,6 +108,8 @@ Route::middleware(['auth', 'mawkeb.can'])->prefix('merchant/platform')->group(fu
     Route::post('leave-store', [$platform, 'leave'])->name('mawkeb.platform.leave');
     Route::delete('stores/{id}', [$platform, 'destroy'])->whereNumber('id')->middleware('throttle:10,1')->name('mawkeb.platform.store.destroy');
     Route::get('users', [$platform, 'users'])->name('mawkeb.platform.users');
+    Route::get('reports', [$platform, 'reports'])->name('mawkeb.platform.reports');
+    Route::get('stores/{id}/export', [$platform, 'exportStore'])->whereNumber('id')->middleware('throttle:10,1')->name('mawkeb.platform.store.export');
     Route::post('users/{id}', [$platform, 'userUpdate'])->whereNumber('id')->middleware('throttle:30,1')->name('mawkeb.platform.users.update');
 });
 

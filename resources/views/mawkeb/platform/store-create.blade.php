@@ -27,6 +27,17 @@
             <div class="field @error('password') has-err @enderror" style="margin-bottom:0"><label for="password">كلمة المرور <span class="muted">(فارغة = ننشئ واحدة)</span></label><input id="password" name="password" type="text" dir="ltr" minlength="8" maxlength="100" autocomplete="new-password">@error('password')<p class="error">{{ $message }}</p>@enderror</div>
         </div>
     </section>
+    <section class="panel">
+        <h3>@include('mawkeb.partials.icon', ['name' => 'brush'])قالب البداية</h3>
+        <p class="sub">ألوان وخط وترتيب الصفحة وأقسام جاهزة وصفحة «الأسئلة الشائعة». لا نضيف منتجات، والتاجر يغيّر كل شيء لاحقاً.</p>
+        <div class="tpl-grid" role="radiogroup" aria-label="قالب البداية">
+            @foreach(\App\Support\StoreTemplates::TEMPLATES as $tk => $tpl)
+                <label class="tpl"><input type="radio" name="template" value="{{ $tk }}" @checked(old('template', 'fashion') === $tk)>
+                    <span class="tpl-swatch" style="background:{{ $tpl['brand']['primary'] ?? '#d9d4cc' }}"></span>
+                    <b>{{ $tpl['label'] }}</b><small>{{ $tpl['hint'] }}</small></label>
+            @endforeach
+        </div>
+    </section>
     <div class="savebar"><span class="muted">يحتاج الإنشاء بضع ثوانٍ.</span><button class="btn" type="submit">إنشاء المتجر والحساب</button></div>
 </form>
 @endsection

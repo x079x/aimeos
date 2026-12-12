@@ -69,6 +69,62 @@ class MawkebPlatformController extends Controller
         return view('mawkeb.platform.overview', compact('stats', 'shipments', 'recentStores', 'health') + ['active' => 'platform', 'site' => null]);
     }
 
+    /** Per-store performance for a period, plus platform totals and daily orders. */
+    public function reports(Request $request)
+    {
+        $this->guard($request);
+        $days = in_array((int) $request->query('days'), [7, 30, 90, 365], true) ? (int) $request->query('days') : 30;
+        $from = Carbon::now()->subDays($days - 1)->startOfDay()->format('Y-m-d H:i:s');
+        $canceled = implode(',', [OrderStatus::PAY_DELETED, OrderStatus::PAY_CANCELED, OrderStatus::PAY_REFUSED]);
+        $returned = implode(',', [OrderStatus::DELIVERY_REFUSED, OrderStatus::DELIVERY_RETURNED]);
+        $orders = DB::table('mshop_order as o')->where(OrderStatus::scope('o'))->where('o.ctime', '>=', $from)
+            ->groupBy('o.siteid')->selectRaw("o.siteid, count(*) as orders,
+                sum(case when o.statuspayment in ($canceled) then 1 else 0 end) as canceled,
+                sum(case when o.statuspayment not in ($canceled) and o.statusdelivery in ($returned) then 1 else 0 end) as returned,
+                sum(case when o.statuspayment not in ($canceled) and o.statusdelivery = ".OrderStatus::DELIVERY_DELIVERED." then 1 else 0 end) as delivered,
+                sum(case when o.statuspayment in ($canceled) or o.statusdelivery in ($returned) then 0 else CAST(o.price AS DECIMAL(12,2)) end) as sales,
+                max(o.ctime) as last_at");
+        $rows = $this->merchantStores()->leftJoinSub($orders, 'r', 'r.siteid', '=', 'site.siteid')
+            ->select('site.id', 'site.code', 'site.label', 'site.status', 'r.*')
+            ->selectSub(DB::table('mshop_product')->selectRaw('count(*)')->whereColumn('mshop_product.siteid', 'site.siteid')->where('code', '!=', \App\Support\Coupons::REBATE_CODE), 'products')
+            ->orderByRaw('coalesce(r.sales, 0) desc')->orderBy('site.label')->get();
+        $totals = ['orders' => (int) $rows->sum('orders'), 'sales' => (float) $rows->sum('sales'), 'delivered' => (int) $rows->sum('delivered'),
+            'returned' => (int) $rows->sum('returned'), 'canceled' => (int) $rows->sum('canceled'), 'active' => $rows->where('orders', '>', 0)->count()];
+        $defaultSite = (string) DB::table('mshop_locale_site')->where('code', 'default')->value('siteid');
+        $byDay = DB::table('mshop_order as o')->where(OrderStatus::scope('o'))->where('o.ctime', '>=', $from)->where('o.siteid', '!=', $defaultSite)
+            ->selectRaw('CAST(o.ctime AS DATE) as d, count(*) as n')->groupByRaw('CAST(o.ctime AS DATE)')->pluck('n', 'd');
+        $daily = [];
+        for ($i = min($days, 30) - 1; $i >= 0; $i--) { $d = Carbon::now()->subDays($i)->format('Y-m-d'); $daily[] = ['label' => Carbon::parse($d)->format('m/d'), 'orders' => (int) ($byDay[$d] ?? 0)]; }
+        $areas = DB::table('mshop_order as o')->join('mshop_order_address as a', fn ($j) => $j->on('a.parentid', '=', 'o.id')->on('a.siteid', '=', 'o.siteid'))
+            ->where(OrderStatus::scope('o'))->where('o.ctime', '>=', $from)->where('a.type', 'payment')->where('o.siteid', '!=', $defaultSite)
+            ->selectRaw("case when a.state = 'JRS' then 'القدس' when a.countryid = 'IL' then 'الداخل' else 'الضفة الغربية' end as area, count(*) as n")
+            ->groupBy('area')->orderByDesc('n')->pluck('n', 'area');
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($rows) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, chr(239).chr(187).chr(191));
+                fputcsv($out, ['المتجر', 'الرابط', 'الحالة', 'المنتجات', 'الطلبات', 'المبيعات ₪', 'تم التسليم', 'مرتجع/مرفوض', 'ملغي', 'آخر طلب'], ',', '"', '');
+                foreach ($rows as $r) {
+                    fputcsv($out, [$r->label, $r->code, $r->status ? 'فعّال' : 'موقوف', (int) $r->products, (int) $r->orders, number_format((float) $r->sales, 2, '.', ''),
+                        (int) $r->delivered, (int) $r->returned, (int) $r->canceled, substr((string) $r->last_at, 0, 16)], ',', '"', '');
+                }
+                fclose($out);
+            }, 'platform-report-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+        return view('mawkeb.platform.reports', compact('rows', 'totals', 'daily', 'areas', 'days') + ['active' => 'platform', 'site' => null]);
+    }
+
+    /** ZIP of one store's data (CSV + JSON) for backup or hand-over. Media files are referenced by URL. */
+    public function exportStore(Request $request, string $id)
+    {
+        $this->guard($request);
+        $site = DB::table('mshop_locale_site')->where('id', $id)->first();
+        abort_unless($site, 404);
+        $this->audit($request, 'store.export', 'store', (string) $site->id, ['code' => $site->code]);
+        $path = \App\Support\StoreExport::build($site);
+        return response()->download($path, 'store-'.$site->code.'-'.now()->format('Y-m-d').'.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
+    }
+
     private function storeQuery()
     {
         return $this->merchantStores()
@@ -165,20 +221,26 @@ class MawkebPlatformController extends Controller
             'email' => ['required', 'email', 'max:191', 'unique:users,email'],
             'mobile' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9][0-9 \-]{7,18}$/'],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'template' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Support\StoreTemplates::TEMPLATES))],
         ], [
             'store_name.required' => 'اكتب اسم المتجر.', 'code.required' => 'اكتب رابط المتجر.', 'code.unique' => 'هذا الرابط مستخدم لمتجر آخر.',
             'code.regex' => 'الرابط بالإنجليزية الصغيرة والأرقام والشرطة فقط، مثل: my-store', 'code.not_in' => 'هذا الرابط محجوز.', 'code.min' => 'الرابط 3 أحرف على الأقل.',
             'name.required' => 'اكتب اسم التاجر.', 'email.required' => 'اكتب بريد الدخول للتاجر.', 'email.email' => 'البريد غير صحيح.',
             'email.unique' => 'هذا البريد مستخدم لحساب آخر.', 'mobile.regex' => 'رقم الجوال غير صحيح.', 'password.min' => 'كلمة المرور 8 أحرف على الأقل.',
         ]);
-        $password = $data['password'] ?: self::generatePassword();
+        $password = ($data['password'] ?? null) ?: self::generatePassword();
         try {
             $made = \App\Support\StoreProvisioner::create($data['store_name'], $data['code'], $data['name'], $data['email'], $password, $data['mobile'] ?? null);
         } catch (\Throwable $e) {
             report($e);
             return back()->withInput()->withErrors(['code' => 'تعذّر إنشاء المتجر الآن ولم يُحفظ شيء. حاول مرة أخرى.']);
         }
-        $this->audit($request, 'store.create', 'store', (string) $made['site']->id, ['code' => $data['code'], 'owner' => $data['email']]);
+        try {
+            \App\Support\StoreTemplates::apply($data['template'] ?? 'blank', (object) ['id' => $made['site']->id, 'siteid' => $made['site']->siteid, 'code' => $data['code']]);
+        } catch (\Throwable $e) {
+            report($e); // the store exists and works with the default design
+        }
+        $this->audit($request, 'store.create', 'store', (string) $made['site']->id, ['code' => $data['code'], 'owner' => $data['email'], 'template' => $data['template'] ?? 'blank']);
         return redirect()->route('mawkeb.platform.store', ['id' => $made['site']->id])
             ->with('credentials', ['email' => $data['email'], 'password' => $password, 'login' => route('login', ['locale' => 'ar', 'site' => 'default'])])
             ->with('success', 'تم إنشاء المتجر وحساب التاجر.');
@@ -254,7 +316,7 @@ class MawkebPlatformController extends Controller
             return back()->withErrors(['user' => 'لا يمكنك إيقاف حسابك.']);
         }
         if ($data['action'] === 'password') {
-            $password = $data['password'] ?: self::generatePassword();
+            $password = ($data['password'] ?? null) ?: self::generatePassword();
             DB::table('users')->where('id', $user->id)->update(['password' => \Illuminate\Support\Facades\Hash::make($password), 'remember_token' => \Illuminate\Support\Str::random(60), 'updated_at' => now()]);
             if ((int) $user->id !== (int) $request->user()->id) { DB::table('sessions')->where('user_id', $user->id)->delete(); }
             $this->audit($request, 'user.password_reset', 'user', (string) $user->id, ['email' => $user->email]);

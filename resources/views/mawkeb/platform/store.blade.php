@@ -7,6 +7,7 @@
     <div style="display:flex;gap:8px;align-items:center">
         @if((int) $store->status === 1)<span class="badge ok">نشط</span>@else<span class="badge bad">موقوف</span>@endif
         <a class="btn ghost small" target="_blank" rel="noopener" href="{{ route('aimeos_home', ['locale' => 'ar', 'site' => $store->code]) }}">@include('mawkeb.partials.icon', ['name' => 'external'])فتح المتجر</a>
+        <a class="btn ghost small" href="{{ route('mawkeb.platform.store.export', ['id' => $store->id]) }}">@include('mawkeb.partials.icon', ['name' => 'download'])تصدير البيانات</a>
         <form method="post" action="{{ route('mawkeb.platform.store.manage', ['id' => $store->id]) }}" style="margin:0">@csrf<button class="btn small" type="submit">@include('mawkeb.partials.icon', ['name' => 'gear'])إدارة المتجر</button></form>
     </div>
 </div>
@@ -73,7 +74,7 @@
         <section class="panel">
             <h2>سجل العمليات</h2>
             @forelse($audit as $a)
-                <p style="margin:0 0 8px;font-size:14px"><span class="muted num">{{ \Illuminate\Support\Carbon::parse($a->created_at)->format('Y/m/d H:i') }}</span> {{ ['store.suspend' => 'إيقاف', 'store.activate' => 'تفعيل', 'store.create' => 'إنشاء', 'store.manage' => 'دخول للإدارة'][$a->action] ?? $a->action }} <span class="muted">بواسطة {{ $a->actor_email }}</span>@if($d = json_decode((string) $a->data, true))@if(!empty($d['reason'])): {{ $d['reason'] }}@endif @endif</p>
+                <p style="margin:0 0 8px;font-size:14px"><span class="muted num">{{ \Illuminate\Support\Carbon::parse($a->created_at)->format('Y/m/d H:i') }}</span> {{ ['store.suspend' => 'إيقاف', 'store.activate' => 'تفعيل', 'store.create' => 'إنشاء', 'store.manage' => 'دخول للإدارة', 'store.export' => 'تصدير البيانات'][$a->action] ?? $a->action }} <span class="muted">بواسطة {{ $a->actor_email }}</span>@if($d = json_decode((string) $a->data, true))@if(!empty($d['reason'])): {{ $d['reason'] }}@endif @endif</p>
             @empty<p class="muted" style="margin:0">لا توجد عمليات.</p>@endforelse
         </section>
     </div>
