@@ -4,9 +4,7 @@
         : ($wa ? 'https://wa.me/'.$wa.'?text='.rawurlencode('مرحباً، أريد فتح متجر على متاجر موكب') : route('register', ['locale' => 'ar', 'site' => 'default']));
     $registerExternal = !config('mawkeb.public_registration') && $wa;
     $login = route('login', ['locale' => 'ar', 'site' => 'default']);
-    $demo = \App\Support\LandingShowcase::get();
-    $demoUrl = $demo['url'] ?? route('aimeos_home', ['locale' => 'ar', 'site' => config('mawkeb.default_store', 'sadeem')]);
-    $money = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
+    $demoUrl = route('aimeos_home', ['locale' => 'ar', 'site' => config('mawkeb.default_store', 'sadeem')]);
     $ext = $registerExternal ? 'target="_blank" rel="noopener"' : '';
     $icon = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
     $check = $icon('<path d="m5 12.5 4.2 4.2L19 7"/>');
@@ -53,13 +51,12 @@
 <meta property="og:title" content="متاجر موكب: متجرك الإلكتروني مجاناً">
 <meta property="og:description" content="متجر باسمك، طلبات الدفع عند الاستلام، والتوصيل مع موكب.">
 <meta property="og:url" content="{{ url('/') }}">
-@if(!empty($demo['products'][0]['image']))<meta property="og:image" content="{{ $demo['products'][0]['image'] }}">@endif
 <meta name="theme-color" content="#23211f">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap">
 <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => 'متاجر موكب', 'url' => url('/')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
 <style>
-:root{--o:#e8701a;--o2:#c45a0c;--ow:#fdf1e6;--c:#23211f;--c2:#2f2c29;--c3:#5b554e;--ink:#1f1e1c;--ink2:#57534d;--ink3:#8b867f;--line:#e8e5e0;--paper:#f7f6f3;--demo:{{ $demo['primary'] ?? '#1c1917' }};--demo-on:{{ $demo['on_primary'] ?? '#ffffff' }}}
+:root{--o:#e8701a;--o2:#c45a0c;--ow:#fdf1e6;--c:#23211f;--c2:#2f2c29;--c3:#5b554e;--ink:#1f1e1c;--ink2:#57534d;--ink3:#8b867f;--line:#e8e5e0;--paper:#f7f6f3}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.75 Tajawal,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}img{max-width:100%;display:block}
 :focus-visible{outline:3px solid rgba(232,112,26,.55);outline-offset:3px;border-radius:8px}
@@ -98,34 +95,47 @@ a{color:inherit;text-decoration:none}img{max-width:100%;display:block}
 .facts li{display:flex;align-items:center;gap:7px}
 .facts svg{width:19px;height:19px;color:var(--o)}
 
-/* real demo store in a phone */
-.stage{position:relative;justify-self:center}
-.phone{display:block;position:relative;width:318px;border-radius:46px;background:var(--c);padding:11px;box-shadow:0 50px 90px -40px rgba(35,33,31,.6),0 0 0 1px rgba(0,0,0,.04)}
-.phone::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:92px;height:24px;border-radius:14px;background:var(--c);z-index:3}
-.screen{position:relative;border-radius:36px;overflow:hidden;background:#fff;height:620px;display:flex;flex-direction:column}
-.s-ann{background:var(--demo);color:var(--demo-on);font-size:11px;text-align:center;padding:30px 10px 6px;opacity:.95}
-.s-bar{display:flex;align-items:center;justify-content:center;padding:10px 14px;border-bottom:1px solid #f1eeea;min-height:48px}
-.s-bar img{height:34px;width:auto}
-.s-bar strong{font-size:17px}
-.s-chips{display:flex;gap:6px;padding:10px 12px 4px;overflow:hidden}
-.s-chips span{flex:none;font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #ece8e2;color:#4d4842}
-.s-chips span:first-child{background:var(--demo);color:var(--demo-on);border-color:var(--demo)}
-.s-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 12px;flex:1;overflow:hidden;align-content:start}
-.s-card .img{aspect-ratio:4/5;border-radius:12px;overflow:hidden;background:#f2efea}
-.s-card .img img{width:100%;height:100%;object-fit:cover}
-.s-card b{display:block;font-size:11.5px;font-weight:700;margin-top:6px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.s-card span{font-size:12px;font-weight:800}
-.s-card del{font-size:10.5px;color:#9a948c;margin-inline-start:4px;font-weight:500}
-.s-buy{margin:0 12px 14px;border-radius:12px;background:var(--demo);color:var(--demo-on);text-align:center;font-weight:800;font-size:13px;padding:11px}
-.tag-float{position:absolute;inset-inline-end:-58px;bottom:96px;background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 18px 40px -16px rgba(35,33,31,.35);border:1px solid var(--line);font-size:13.5px;line-height:1.5;width:190px}
-.tag-float b{display:block;font-size:14px}
-.tag-float .z{display:flex;justify-content:space-between;color:var(--ink2)}
-.tag-float .z em{font-style:normal;font-weight:800;color:var(--ink)}
-.tag-float small{display:block;color:var(--ink3);font-size:11.5px;margin-top:4px}
-.badge-float{position:absolute;inset-inline-start:-46px;top:58px;background:var(--c);color:#fff;border-radius:14px;padding:10px 14px;font-size:13.5px;font-weight:700;display:flex;gap:8px;align-items:center;box-shadow:0 18px 40px -16px rgba(35,33,31,.5)}
-.badge-float svg{width:18px;height:18px;color:#f3c39d}
-.demo-link{display:block;text-align:center;margin-top:18px;color:var(--ink2);font-size:15px}
-.demo-link u{text-decoration-color:var(--o);text-underline-offset:4px;color:var(--ink);font-weight:700}
+/* hero visual: one store, three delivery areas */
+.visual{position:relative;aspect-ratio:1/1;max-width:540px;width:100%;justify-self:center;border-radius:32px;background:var(--c);overflow:hidden;box-shadow:0 50px 90px -50px rgba(35,33,31,.7)}
+.visual::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 82% 18%,rgba(232,112,26,.28),transparent 42%),radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.2px) 0 0/22px 22px}
+.visual svg.paths{position:absolute;inset:0;width:100%;height:100%}
+.visual .p{fill:none;stroke:#8a8178;stroke-width:2;stroke-dasharray:7 9;vector-effect:non-scaling-stroke}
+.visual .p.hot{stroke:var(--o);stroke-dasharray:7 9;animation:flow 1.6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-32}}
+.node{position:absolute;width:0;height:0}
+.node .pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--c2);border:2px solid #5b554e}
+.node .pin svg{width:22px;height:22px;color:#f3c39d}
+.node .lbl{position:absolute;top:0;transform:translateY(-50%);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px 12px;color:#fff;font-size:14.5px;line-height:1.45;white-space:nowrap}
+.node .lbl small{display:block;color:#b9b2a9;font-size:12.5px}
+.node.to-left .lbl{right:34px}
+.node.to-right .lbl{left:34px}
+.node.store .pin{width:64px;height:64px;background:var(--o);border-color:var(--o);box-shadow:0 0 0 10px rgba(232,112,26,.16)}
+.node.store .pin svg{width:28px;height:28px;color:#fff}
+.node.store .lbl{top:-50px;left:0;right:auto;transform:translate(-50%,-50%);text-align:center}
+.order{position:absolute;left:6%;bottom:6%;width:min(250px,58%);background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 24px 50px -20px rgba(0,0,0,.6)}
+.order header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:15px}
+.order header span{font-size:11.5px;font-weight:700;color:var(--o2);background:var(--ow);border-radius:999px;padding:2px 9px}
+.order ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:13.5px;color:var(--ink2)}
+.order li{display:flex;align-items:center;gap:7px}
+.order li svg{width:16px;height:16px;color:#15803d;flex:none}
+.visual-note{text-align:center;margin-top:14px;color:var(--ink3);font-size:14px}
+
+/* demo band */
+.demo-band{background:var(--paper)}
+.demo-card{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:28px;padding:44px}
+.demo-card h2{margin-bottom:8px}
+.try{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:t}
+.try li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;font-size:16.5px;color:var(--ink2)}
+.try li::before{counter-increment:t;content:counter(t);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ow);color:var(--o2);font-weight:800}
+.try li b{color:var(--ink)}
+.demo-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+
+/* steps to start */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:st}
+.step{position:relative;padding:28px 24px;border-radius:20px;border:1px solid var(--line)}
+.step::before{counter-increment:st;content:counter(st);display:block;font-size:44px;font-weight:900;line-height:1;color:var(--o);margin-bottom:12px}
+.step h3{margin:0 0 6px;font-size:20px}
+.step p{margin:0;color:var(--ink2);font-size:16px}
 
 /* route */
 .route-sec{background:var(--c);color:#efebe5;padding:88px 0}
@@ -146,25 +156,6 @@ a{color:inherit;text-decoration:none}img{max-width:100%;display:block}
 .section .lead{color:var(--ink2);margin:0 0 40px;max-width:42em;font-size:18px}
 .head-row{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:32px}
 .head-row .lead{margin:0}
-
-/* real demo showcase */
-.showcase{background:var(--paper)}
-.store-id{display:flex;align-items:center;gap:14px}
-.store-id .logo{width:58px;height:58px;border-radius:16px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;padding:8px}
-.store-id .logo img{max-height:100%;width:auto}
-.cats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 26px;padding:0;list-style:none}
-.cats li{padding:6px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:15px;color:var(--ink2)}
-.rail{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
-.pcard{display:block;background:#fff;border-radius:18px;overflow:hidden;border:1px solid var(--line);transition:transform .2s,box-shadow .2s}
-.pcard:hover{transform:translateY(-3px);box-shadow:0 18px 40px -24px rgba(35,33,31,.45)}
-.pcard .img{aspect-ratio:4/5;background:#efebe5;position:relative}
-.pcard .img img{width:100%;height:100%;object-fit:cover}
-.pcard .off{position:absolute;top:10px;right:10px;background:#b42318;color:#fff;font-size:12.5px;font-weight:800;border-radius:8px;padding:2px 8px}
-.pcard .body{padding:12px 14px 16px}
-.pcard b{display:block;font-size:15.5px;line-height:1.45}
-.pcard .price{font-weight:800;margin-top:4px}
-.pcard del{color:var(--ink3);font-weight:500;font-size:14px;margin-inline-start:6px}
-.note{margin:22px 0 0;color:var(--ink3);font-size:14.5px}
 
 /* features */
 .groups{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
@@ -209,8 +200,6 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
 
 @media (max-width:1060px){
   .groups{grid-template-columns:1fr 1fr}
-  .rail{grid-template-columns:repeat(3,1fr)}.rail .pcard:nth-child(n+7){display:none}
-  .tag-float{inset-inline-end:-20px}.badge-float{inset-inline-start:-20px}
 }
 @media (max-width:900px){
   .top nav{display:none}
@@ -218,20 +207,18 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
   .hero{padding:36px 0 56px}
   .hero .wrap{grid-template-columns:1fr;gap:48px}
   .hero p.lead{font-size:18px}
-  .phone{width:290px}.screen{height:560px}
-  .tag-float{inset-inline-end:-14px;bottom:60px;width:172px}
-  .badge-float{display:none}
+  .demo-card{grid-template-columns:1fr;padding:28px 22px;gap:24px}
+  .steps{grid-template-columns:1fr}
   .route{grid-template-columns:1fr;gap:24px;margin-top:36px}
   .route::before{top:0;bottom:0;inset-inline:auto;right:27px;width:3px;height:auto;background:repeating-linear-gradient(to bottom,var(--c3) 0 12px,transparent 12px 20px)}
   .stop{display:grid;grid-template-columns:56px 1fr;gap:16px;text-align:right;padding:0}
   .stop .dot{margin:0}
-  .rail{grid-template-columns:repeat(2,1fr);gap:12px}.rail .pcard:nth-child(n+5){display:none}
   .groups{grid-template-columns:1fr}
   .free .wrap,.faq-wrap{grid-template-columns:1fr;gap:32px}
   .section{padding:64px 0}
 }
-@media (max-width:420px){.wrap{padding:0 18px}.hero .cta .btn{width:100%}.tag-float{display:none}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.pcard,.btn{transition:none}}
+@media (max-width:520px){.wrap{padding:0 18px}.hero .cta .btn{width:100%}.node .lbl{font-size:12.5px;padding:4px 9px}.node .lbl small{font-size:11px}.node .pin{width:36px;height:36px}.node.store .pin{width:50px;height:50px}.node.to-left .lbl{right:26px}.node.to-right .lbl{left:26px}.node.store .lbl{top:-40px}.order{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}.visual .p.hot{animation:none}}
 </style>
 </head>
 <body>
@@ -239,7 +226,7 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
 <header class="top" data-top>
     <div class="wrap">
         <a class="brand" href="/"><i>م</i>متاجر موكب</a>
-        <nav aria-label="أقسام الصفحة"><a href="#how">كيف يعمل</a><a href="#demo">متجر تجريبي</a><a href="#features">المزايا</a><a href="#free">مجاناً</a><a href="#faq">أسئلة</a></nav>
+        <nav aria-label="أقسام الصفحة"><a href="#how">كيف يعمل</a><a href="#features">المزايا</a><a href="#demo">جرّب المنصة</a><a href="#free">مجاناً</a><a href="#faq">أسئلة</a></nav>
         <div class="act">
             @auth
                 <a class="btn" href="{{ route('mawkeb.dashboard') }}">لوحة التحكم</a>
@@ -260,7 +247,7 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
             <p class="lead">متجر باسمك ورابطك يستقبل طلبات الدفع عند الاستلام من الضفة والقدس والداخل، ويحميك من الطلبات الوهمية، ويعطيك كل أدوات البيع والإعلان في لوحة وحدة.</p>
             <div class="cta">
                 <a class="btn" href="{{ $register }}" {!! $ext !!}>اطلب متجرك مجاناً</a>
-                <a class="btn ghost" href="{{ $demoUrl }}">جرّب متجر {{ $demo['name'] ?? 'سديم' }}</a>
+                <a class="btn ghost" href="#demo">جرّب المنصة</a>
             </div>
             <ul class="facts">
                 <li>{!! $check !!}بدون اشتراك شهري</li>
@@ -268,29 +255,27 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
                 <li>{!! $check !!}عربي بالكامل وبالشيكل</li>
             </ul>
         </div>
-        <div class="stage">
-            <a class="phone" href="{{ $demoUrl }}" aria-label="افتح متجر {{ $demo['name'] ?? 'سديم' }} التجريبي">
-                <div class="screen">
-                    <div class="s-ann">توصيل لكل المناطق · الدفع عند الاستلام</div>
-                    <div class="s-bar">@if(!empty($demo['logo']))<img src="{{ $demo['logo'] }}" alt="" width="104" height="26">@else<strong>{{ $demo['name'] ?? 'سديم' }}</strong>@endif</div>
-                    @if(!empty($demo['categories']))<div class="s-chips" aria-hidden="true">@foreach(array_slice($demo['categories'], 0, 4) as $c)<span>{{ $c }}</span>@endforeach</div>@endif
-                    <div class="s-grid" aria-hidden="true">
-                        @foreach(array_slice($demo['products'] ?? [], 0, 4) as $p)
-                            <div class="s-card"><div class="img"><img src="{{ $p['image'] }}" alt="" loading="eager" width="140" height="175"></div><b>{{ $p['name'] }}</b><span>{{ $money($p['price']) }} ₪</span>@if($p['original'])<del>{{ $money($p['original']) }}</del>@endif</div>
-                        @endforeach
-                    </div>
-                    <div class="s-buy" aria-hidden="true">اطلب الآن، وادفع عند الاستلام</div>
+        <div>
+            <figure class="visual" role="img" aria-label="متجرك يستقبل الطلبات ويوصلها موكب إلى الضفة الغربية والقدس والداخل">
+                <svg class="paths" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="p hot" d="M74 26 C 54 22, 32 24, 16 38"/>
+                    <path class="p" d="M74 26 C 66 38, 56 48, 44 58"/>
+                    <path class="p" d="M74 26 C 90 40, 90 56, 82 68"/>
+                </svg>
+                <div class="node store" style="left:74%;top:26%"><span class="pin">{!! $icon('<path d="M4 9.5V20h16V9.5"/><path d="M3 9.5 5 4h14l2 5.5"/><path d="M9.5 20v-6h5v6"/>') !!}</span><span class="lbl">متجرك<small>رابط واحد لكل منصاتك</small></span></div>
+                <div class="node to-right" style="left:16%;top:38%"><span class="pin">{!! $icon('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>') !!}</span><span class="lbl">الضفة الغربية<small>من 20 ₪</small></span></div>
+                <div class="node to-left" style="left:44%;top:58%"><span class="pin">{!! $icon('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>') !!}</span><span class="lbl">القدس<small>من 30 ₪</small></span></div>
+                <div class="node to-left" style="left:82%;top:68%"><span class="pin">{!! $icon('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>') !!}</span><span class="lbl">الداخل<small>من 70 ₪</small></span></div>
+                <div class="order" aria-hidden="true">
+                    <header>طلب جديد<span>الدفع عند الاستلام</span></header>
+                    <ul>
+                        <li>{!! $check !!}رقم الجوال صحيح</li>
+                        <li>{!! $check !!}رسوم التوصيل محسوبة</li>
+                        <li>{!! $check !!}الكمية محجوزة من المخزون</li>
+                    </ul>
                 </div>
-            </a>
-            <div class="badge-float" aria-hidden="true">{!! $icon('<path d="M12 3.5 19.5 6.5v5.5c0 4.6-3.2 7.6-7.5 8.6-4.3-1-7.5-4-7.5-8.6V6.5z"/><path d="m9 12 2.2 2.2L15.5 10"/>') !!}حماية من الطلبات الوهمية</div>
-            <div class="tag-float">
-                <b>رسوم التوصيل</b>
-                <div class="z">الضفة الغربية <em>20 ₪</em></div>
-                <div class="z">القدس <em>30 ₪</em></div>
-                <div class="z">الداخل <em>70 ₪</em></div>
-                <small>أسعار البداية، وكل تاجر يعدّلها لمناطقه.</small>
-            </div>
-            <a class="demo-link" href="{{ $demoUrl }}">هذا متجر حقيقي على المنصة: <u>افتحه وجرّب الطلب</u></a>
+            </figure>
+            <p class="visual-note">رسوم التوصيل الافتراضية، وكل تاجر يعدّلها لمناطقه.</p>
         </div>
     </div>
 </section>
@@ -309,33 +294,6 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
     </div>
 </section>
 
-@if(!empty($demo['products']))
-<section class="section showcase" id="demo">
-    <div class="wrap">
-        <div class="head-row">
-            <div>
-                <div class="store-id">
-                    @if($demo['logo'])<span class="logo"><img src="{{ $demo['logo'] }}" alt="" loading="lazy"></span>@endif
-                    <div><h2 style="margin:0">شوف متجر حقيقي: {{ $demo['name'] }}</h2></div>
-                </div>
-                <p class="lead" style="margin-top:12px">{{ $demo['tagline'] ?: 'متجر أزياء تجريبي' }}. متجر تجريبي مبني على متاجر موكب، فيه {{ $demo['total'] }} منتج: افتح المنتجات، جرّب المقاسات والألوان والطلب من صفحة المنتج.</p>
-            </div>
-            <a class="btn dark" href="{{ $demoUrl }}">ادخل متجر {{ $demo['name'] }}</a>
-        </div>
-        @if(count($demo['categories']))<ul class="cats" aria-label="أقسام المتجر">@foreach($demo['categories'] as $c)<li>{{ $c }}</li>@endforeach</ul>@endif
-        <div class="rail">
-            @foreach($demo['products'] as $p)
-                <a class="pcard" href="{{ $p['url'] }}">
-                    <div class="img"><img src="{{ $p['image'] }}" alt="{{ $p['name'] }}" loading="lazy" width="300" height="375">@if($p['discount'])<span class="off">−{{ $p['discount'] }}٪</span>@endif</div>
-                    <div class="body"><b>{{ $p['name'] }}</b><div class="price">{{ $money($p['price']) }} ₪@if($p['original'])<del>{{ $money($p['original']) }} ₪</del>@endif</div></div>
-                </a>
-            @endforeach
-        </div>
-        <p class="note">متجر للعرض: الطلبات فيه تجريبية ولا تُشحن.</p>
-    </div>
-</section>
-@endif
-
 <section class="section" id="features">
     <div class="wrap">
         <h2>كل اللي بتحتاجه لتبيع أونلاين</h2>
@@ -348,6 +306,37 @@ footer a{color:#e9e4dd}footer a:hover{color:#fff}
                     <ul>@foreach($items as $it)<li>{!! $check !!}<span>{{ $it }}</span></li>@endforeach</ul>
                 </article>
             @endforeach
+        </div>
+    </div>
+</section>
+
+<section class="section" id="start" style="padding-top:0">
+    <div class="wrap">
+        <h2>ابدأ بثلاث خطوات</h2>
+        <p class="lead">ما في تسجيل معقّد ولا إعدادات تقنية: فريق موكب بجهّزلك كل شي.</p>
+        <div class="steps">
+            <article class="step"><h3>تواصل مع موكب</h3><p>احكيلنا اسم متجرك ونوع منتجاتك.</p></article>
+            <article class="step"><h3>استلم متجرك</h3><p>بنجهّز المتجر بقالب يناسب منتجاتك، وبتستلم بيانات الدخول.</p></article>
+            <article class="step"><h3>أضف منتجاتك وشارك الرابط</h3><p>من لوحة التحكم أو من ملف Excel، وابدأ تستقبل الطلبات.</p></article>
+        </div>
+    </div>
+</section>
+
+<section class="section demo-band" id="demo">
+    <div class="wrap">
+        <div class="demo-card">
+            <div>
+                <h2>جرّب المنصة قبل ما تبدأ</h2>
+                <p class="lead" style="margin:0">متجر {{ config('mawkeb.default_store') === 'sadeem' ? 'سديم' : 'تجريبي' }} مبني بالكامل على متاجر موكب، مفتوح لتشوف تجربة زبونك بنفسك.</p>
+                <div class="demo-actions">
+                    <a class="btn dark" href="{{ $demoUrl }}">افتح المتجر التجريبي</a>
+                </div>
+            </div>
+            <ol class="try">
+                <li><span><b>تصفّح من الجوال</b>: الأقسام والفلترة والبحث.</span></li>
+                <li><span><b>افتح أي منتج</b>: المقاسات والألوان وعروض الكمية.</span></li>
+                <li><span><b>جرّب الطلب</b>: نموذج واحد بالاسم والجوال والعنوان.</span></li>
+            </ol>
         </div>
     </div>
 </section>
