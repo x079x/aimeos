@@ -150,3 +150,27 @@ Artisan::command('mawkeb:notify', function () {
     }
     return 0;
 })->purpose('Link merchant Telegram chats and send queued new-order messages');
+
+/*
+ * Lists platform admins and the default store's team (emails only, never passwords), and, when
+ * MAWKEB_ACCESS_RESET="email=password;email2=password2" is set, sets those passwords. Meant for
+ * one deploy only: remove the variable right after (it would reset the passwords on every start).
+ */
+Artisan::command('mawkeb:access', function () {
+    $default = (string) config('mawkeb.default_store', 'sadeem');
+    $siteId = (string) DB::table('mshop_locale_site')->where('code', $default)->value('siteid');
+    $users = DB::table('users')->where('superuser', '>', 0)->orWhere(fn ($q) => $q->where('siteid', $siteId)->where('siteid', '!=', ''))->orderBy('id')->get();
+    foreach ($users as $u) {
+        $this->line('MAWKEB ACCESS: '.($u->superuser ? 'platform-admin' : 'store '.$default.' '.($u->mawkeb_role ?? 'owner')).' '.$u->email.($u->mawkeb_disabled_at ? ' (disabled)' : ''));
+    }
+    $raw = (string) env('MAWKEB_ACCESS_RESET', '');
+    if ($raw === '') { return 0; }
+    foreach (array_filter(explode(';', $raw)) as $pair) {
+        [$email, $password] = array_pad(explode('=', $pair, 2), 2, '');
+        $user = \App\Models\User::where('email', trim($email))->first();
+        if (!$user || strlen($password) < 10) { $this->warn('MAWKEB ACCESS: skipped '.trim($email)); continue; }
+        $user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make($password), 'email_verified_at' => $user->email_verified_at ?? now(), 'mawkeb_disabled_at' => null])->save();
+        $this->line('MAWKEB ACCESS: password set for '.$user->email);
+    }
+    return 0;
+})->purpose('List platform/demo accounts and apply a one-time password reset from MAWKEB_ACCESS_RESET');
